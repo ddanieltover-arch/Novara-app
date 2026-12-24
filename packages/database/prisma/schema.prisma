@@ -1,0 +1,1242 @@
+// Novara Financial — Prisma Database Schema
+// Stage 1 Development & Production-Ready Financial Database Architecture
+// Tagline: Your World. Your Money. Your Future.
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==============================================================================
+// 1. ENUMS & CONSTANTS
+// ==============================================================================
+
+enum Currency {
+  USD // US Dollar
+  EUR // Euro
+  GBP // British Pound
+  BRL // Brazilian Real
+  XAF // Central African CFA Franc
+  CAD // Canadian Dollar
+  AUD // Australian Dollar
+  JPY // Japanese Yen
+  CHF // Swiss Franc
+  CNY // Chinese Yuan
+  INR // Indian Rupee
+  MXN // Mexican Peso
+  SGD // Singapore Dollar
+  HKD // Hong Kong Dollar
+  AED // UAE Dirham
+  ZAR // South African Rand
+  NGN // Nigerian Naira
+  AFN // Afghan Afghani
+  ALL // Albanian Lek
+  AMD // Armenian Dram
+  ANG // Netherlands Antillean Guilder
+  AOA // Angolan Kwanza
+  ARS // Argentine Peso
+  AWG // Aruban Florin
+  AZN // Azerbaijani Manat
+  BAM // Bosnia-Herzegovina Mark
+  BBD // Barbadian Dollar
+  BDT // Bangladeshi Taka
+  BGN // Bulgarian Lev
+  BHD // Bahraini Dinar
+  BIF // Burundian Franc
+  BMD // Bermudian Dollar
+  BND // Brunei Dollar
+  BOB // Bolivian Boliviano
+  BSD // Bahamian Dollar
+  BTN // Bhutanese Ngultrum
+  BWP // Botswana Pula
+  BYN // Belarusian Ruble
+  BZD // Belize Dollar
+  CDF // Congolese Franc
+  CLP // Chilean Peso
+  COP // Colombian Peso
+  CRC // Costa Rican Colón
+  CUP // Cuban Peso
+  CVE // Cape Verdean Escudo
+  CZK // Czech Koruna
+  DJF // Djiboutian Franc
+  DKK // Danish Krone
+  DOP // Dominican Peso
+  DZD // Algerian Dinar
+  EGP // Egyptian Pound
+  ERN // Eritrean Nakfa
+  ETB // Ethiopian Birr
+  FJD // Fijian Dollar
+  FKP // Falkland Islands Pound
+  GEL // Georgian Lari
+  GHS // Ghanaian Cedi
+  GIP // Gibraltar Pound
+  GMD // Gambian Dalasi
+  GNF // Guinean Franc
+  GTQ // Guatemalan Quetzal
+  GYD // Guyanese Dollar
+  HNL // Honduran Lempira
+  HTG // Haitian Gourde
+  HUF // Hungarian Forint
+  IDR // Indonesian Rupiah
+  ILS // Israeli New Shekel
+  IQD // Iraqi Dinar
+  IRR // Iranian Rial
+  ISK // Icelandic Króna
+  JMD // Jamaican Dollar
+  JOD // Jordanian Dinar
+  KES // Kenyan Shilling
+  KGS // Kyrgyzstani Som
+  KHR // Cambodian Riel
+  KMF // Comorian Franc
+  KRW // South Korean Won
+  KWD // Kuwaiti Dinar
+  KYD // Cayman Islands Dollar
+  KZT // Kazakhstani Tenge
+  LAK // Lao Kip
+  LBP // Lebanese Pound
+  LKR // Sri Lankan Rupee
+  LRD // Liberian Dollar
+  LSL // Lesotho Loti
+  LYD // Libyan Dinar
+  MAD // Moroccan Dirham
+  MDL // Moldovan Leu
+  MGA // Malagasy Ariary
+  MKD // Macedonian Denar
+  MMK // Myanmar Kyat
+  MNT // Mongolian Tögrög
+  MOP // Macanese Pataca
+  MRU // Mauritanian Ouguiya
+  MUR // Mauritian Rupee
+  MVR // Maldivian Rufiyaa
+  MWK // Malawian Kwacha
+  MYR // Malaysian Ringgit
+  MZN // Mozambican Metical
+  NAD // Namibian Dollar
+  NIO // Nicaraguan Córdoba
+  NOK // Norwegian Krone
+  NPR // Nepalese Rupee
+  NZD // New Zealand Dollar
+  OMR // Omani Rial
+  PAB // Panamanian Balboa
+  PEN // Peruvian Sol
+  PGK // Papua New Guinean Kina
+  PHP // Philippine Peso
+  PKR // Pakistani Rupee
+  PLN // Polish Złoty
+  PYG // Paraguayan Guaraní
+  QAR // Qatari Riyal
+  RON // Romanian Leu
+  RSD // Serbian Dinar
+  RUB // Russian Ruble
+  RWF // Rwandan Franc
+  SAR // Saudi Riyal
+  SBD // Solomon Islands Dollar
+  SCR // Seychellois Rupee
+  SDG // Sudanese Pound
+  SEK // Swedish Krona
+  SHP // Saint Helena Pound
+  SLE // Sierra Leonean Leone
+  SOS // Somali Shilling
+  SRD // Surinamese Dollar
+  SSP // South Sudanese Pound
+  STN // São Tomé Dobra
+  SYP // Syrian Pound
+  SZL // Swazi Lilangeni
+  THB // Thai Baht
+  TJS // Tajikistani Somoni
+  TMT // Turkmenistani Manat
+  TND // Tunisian Dinar
+  TOP // Tongan Paʻanga
+  TRY // Turkish Lira
+  TTD // Trinidad and Tobago Dollar
+  TWD // New Taiwan Dollar
+  TZS // Tanzanian Shilling
+  UAH // Ukrainian Hryvnia
+  UGX // Ugandan Shilling
+  UYU // Uruguayan Peso
+  UZS // Uzbekistani Som
+  VES // Venezuelan Bolívar
+  VND // Vietnamese Dong
+  VUV // Vanuatu Vatu
+  WST // Samoan Tālā
+  XCD // East Caribbean Dollar
+  XOF // West African CFA Franc
+  XPF // CFP Franc
+  YER // Yemeni Rial
+  ZMW // Zambian Kwacha
+  ZWL // Zimbabwean Dollar
+}
+
+enum UserRole {
+  INDIVIDUAL
+  BUSINESS
+  SUPER_ADMIN
+  COMPLIANCE_OFFICER
+  FINANCE_OPERATOR
+  SUPPORT
+  READ_ONLY_AUDITOR
+  ADMIN // legacy alias
+  AUDITOR // legacy alias
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  PENDING_VERIFICATION
+}
+
+enum AccountType {
+  CHECKING
+  SAVINGS
+  WALLET
+  MERCHANT
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  RESTRICTED
+  SUSPENDED
+  CLOSED
+}
+
+enum RestrictionType {
+  TOTAL_FREEZE
+  DEBIT_BLOCK
+  CREDIT_BLOCK
+  FX_BLOCK
+}
+
+enum LedgerAccountType {
+  ASSET     // External bank holdings, settlement clearing, cash equivalents
+  LIABILITY // Customer account balances (funds owed to customers)
+  EQUITY    // Capital reserves, retained earnings
+  REVENUE   // Transfer fees, FX spreads, interchange income
+  EXPENSE   // Banking partner fees, payment network costs
+}
+
+enum JournalEntryStatus {
+  PENDING  // Draft or awaiting authorization
+  POSTED   // Committed, balanced and immutable
+  REVERSED // Balanced and reversed by paired adjustment entry
+  VOIDED   // Aborted prior to posting
+}
+
+enum JournalSource {
+  DOMESTIC_TRANSFER
+  INTERNATIONAL_TRANSFER
+  FEE_ASSESSMENT
+  REVERSAL
+  ADJUSTMENT
+  INITIAL_DEPOSIT
+  SYSTEM_SETTLEMENT
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  DOMESTIC_TRANSFER
+  INTERNATIONAL_TRANSFER
+  FEE
+  FX_CONVERSION
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  SETTLED
+  FAILED
+  REVERSED
+  CANCELLED
+}
+
+enum TransferType {
+  DOMESTIC
+  CROSS_BORDER
+}
+
+enum TransferStatus {
+  INITIATED
+  SCREENING
+  APPROVED
+  PROCESSING
+  COMPLETED
+  FAILED
+  REJECTED
+}
+
+enum VerificationTier {
+  TIER_0_UNVERIFIED
+  TIER_1_BASIC
+  TIER_2_ENHANCED
+  TIER_3_FULL
+}
+
+enum VerificationStatus {
+  NOT_STARTED
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ComplianceCheckType {
+  AML_SCREENING
+  PEP_CHECK
+  SANCTIONS_LIST
+  VELOCITY_CHECK
+}
+
+enum ComplianceStatus {
+  CLEAR
+  FLAGGED
+  BLOCKED
+  ESCALATED_TO_AUDIT
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  COMPLIANCE_OFFICER
+  FINANCE_OPERATOR
+  SUPPORT
+  READ_ONLY_AUDITOR
+}
+
+// ==============================================================================
+// 2. CURRENCY DEFINITIONS (Reference Catalog)
+// ==============================================================================
+
+model CurrencyDefinition {
+  code                 Currency @id
+  name                 String
+  symbol               String
+  minorUnits           Int      @map("minor_units") // 2 for USD/BRL, 0 for XAF
+  region               String
+  isPrimaryMarket      Boolean  @default(false) @map("is_primary_market")
+  isIssuable           Boolean  @default(true) @map("is_issuable")
+  exchangeRateDecimals Int      @default(6) @map("exchange_rate_decimals")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  accounts             Account[]
+  ledgerAccounts       LedgerAccount[]
+  journalEntryLines    JournalEntryLine[]
+
+  @@map("currency_definitions")
+}
+
+// ==============================================================================
+// 3. CUSTOMER IDENTITY & PROFILE RECORDS
+// ==============================================================================
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  role         UserRole   @default(INDIVIDUAL)
+  status       UserStatus @default(PENDING_VERIFICATION)
+  market               String     @default("US") // Primary ISO alpha-2 market (US, BR, CM)
+  isEmailVerified      Boolean    @default(false) @map("is_email_verified")
+  failedLoginAttempts  Int        @default(0) @map("failed_login_attempts")
+  lockedUntil          DateTime?  @map("locked_until")
+  lastLoginAt          DateTime?  @map("last_login_at")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+
+  individualProfile    IndividualProfile?
+  businessProfile      BusinessProfile?
+  accounts             Account[]
+  beneficiaries        Beneficiary[]
+  verificationRecords  VerificationRecord[]
+  complianceChecks     ComplianceCheck[]
+  auditLogs            AuditLog[]           @relation("UserAuditEvents")
+  performedAuditLogs   AuditLog[]           @relation("ActorAuditEvents")
+  appliedRestrictions  AccountRestriction[]
+  closedAccounts       AccountClosure[]
+  adminRoleAssignments AdminRoleAssignment[]
+  sessions             Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens  PasswordResetToken[]
+  mfaEnrollment        UserMfa?
+  loginSecurityEvents  LoginSecurityEvent[]
+  onboardingApplications OnboardingApplication[]
+  notifications        Notification[]
+  customerSupportTickets SupportTicket[]        @relation("CustomerSupportTickets")
+  assignedSupportTickets SupportTicket[]        @relation("AssignedSupportTickets")
+  supportMessages      SupportMessage[]
+  supportTicketHistories SupportTicketHistory[]
+  statementRecords     StatementRecord[]
+
+  @@map("users")
+}
+
+model IndividualProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  firstName       String   @map("first_name")
+  lastName        String   @map("last_name")
+  dateOfBirth     DateTime? @map("date_of_birth")
+  nationality     String   @default("US")
+  phoneNumber     String?  @map("phone_number")
+  addressLine1    String?  @map("address_line_1")
+  addressLine2    String?  @map("address_line_2")
+  city            String?
+  stateOrProvince String?  @map("state_or_province")
+  postalCode      String?  @map("postal_code")
+  countryCode     String   @map("country_code")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([countryCode])
+  @@map("individual_profiles")
+}
+
+model BusinessProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique @map("user_id")
+  legalBusinessName  String   @map("legal_business_name")
+  registrationNumber String   @map("registration_number")
+  taxIdentifier      String   @map("tax_identifier")
+  industryCode       String?  @map("industry_code")
+  businessType       String   @map("business_type") // e.g., LLC, Corporation, Sole Proprietorship
+  registeredAddress  String   @map("registered_address")
+  countryCode        String   @map("country_code")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([countryCode])
+  @@map("business_profiles")
+}
+
+// ==============================================================================
+// 4. CUSTOMER ACCOUNT RECORDS & RESTRICTIONS
+// ==============================================================================
+
+model Account {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  currency      Currency
+  accountType   AccountType   @default(WALLET) @map("account_type")
+  status        AccountStatus @default(PENDING_VERIFICATION)
+  accountNumber String        @unique @map("account_number")
+  tierLevel     Int           @default(1) @map("tier_level")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+  openedAt      DateTime?     @map("opened_at")
+  closedAt      DateTime?     @map("closed_at")
+
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  currencyDef   CurrencyDefinition  @relation(fields: [currency], references: [code], onDelete: Restrict)
+  ledgerAccount LedgerAccount?      @relation("CustomerAccountToLedgerAccount")
+
+  restrictions        AccountRestriction[]
+  closureRecord       AccountClosure?
+  statusHistory       AccountStatusHistory[]
+  auditEvents         AccountAuditEvent[]
+  transactions        Transaction[]
+  sentTransfers       Transfer[]           @relation("SourceAccountTransfers")
+  receivedTransfers   Transfer[]           @relation("DestinationAccountTransfers")
+  statementRecords    StatementRecord[]
+
+  @@index([userId])
+  @@index([currency])
+  @@index([status])
+  @@map("accounts")
+}
+
+model AccountRestriction {
+  id              String          @id @default(uuid())
+  accountId       String          @map("account_id")
+  restrictionType RestrictionType @map("restriction_type")
+  reason          String
+  appliedByUserId String          @map("applied_by_user_id")
+  isActive        Boolean         @default(true) @map("is_active")
+  expiresAt       DateTime?       @map("expires_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  account         Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  appliedBy       User            @relation(fields: [appliedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([isActive])
+  @@map("account_restrictions")
+}
+
+model AccountClosure {
+  id              String   @id @default(uuid())
+  accountId       String   @unique @map("account_id")
+  reason          String
+  closedByUserId  String   @map("closed_by_user_id")
+  reconciliationStatus String @default("RECONCILED") @map("reconciliation_status")
+  closedAt        DateTime @default(now()) @map("closed_at")
+
+  account         Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  closedBy        User     @relation(fields: [closedByUserId], references: [id], onDelete: Restrict)
+
+  @@map("account_closures")
+}
+
+model AccountStatusHistory {
+  id         String   @id @default(uuid())
+  accountId  String   @map("account_id")
+  fromStatus String   @map("from_status")
+  toStatus   String   @map("to_status")
+  reason     String
+  changedBy  String   @map("changed_by")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([createdAt])
+  @@map("account_status_history")
+}
+
+model AccountAuditEvent {
+  id        String   @id @default(uuid())
+  accountId String   @map("account_id")
+  actorId   String   @map("actor_id")
+  action    String
+  reason    String?
+  metadata  Json?
+  timestamp DateTime @default(now())
+
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([timestamp])
+  @@map("account_audit_events")
+}
+
+// ==============================================================================
+// 5. DOUBLE-ENTRY ACCOUNTING LEDGER SYSTEM
+// ==============================================================================
+
+model LedgerAccount {
+  id                String            @id @default(uuid())
+  accountNumber     String            @unique @map("account_number")
+  name              String
+  type              LedgerAccountType
+  currency          Currency
+  description       String?
+  isSystemAccount   Boolean           @default(false) @map("is_system_account")
+  parentAccountId   String?           @map("parent_account_id")
+  customerAccountId String?           @unique @map("customer_account_id")
+  isActive          Boolean           @default(true) @map("is_active")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  currencyDef       CurrencyDefinition @relation(fields: [currency], references: [code], onDelete: Restrict)
+  customerAccount   Account?           @relation("CustomerAccountToLedgerAccount", fields: [customerAccountId], references: [id], onDelete: Restrict)
+  parentAccount     LedgerAccount?     @relation("LedgerAccountHierarchy", fields: [parentAccountId], references: [id], onDelete: Restrict)
+  childAccounts     LedgerAccount[]    @relation("LedgerAccountHierarchy")
+  journalEntryLines JournalEntryLine[]
+
+  @@index([type])
+  @@index([currency])
+  @@index([isSystemAccount])
+  @@map("ledger_accounts")
+}
+
+model JournalEntry {
+  id             String             @id @default(uuid())
+  entryNumber    String             @unique @map("entry_number")
+  idempotencyKey String             @unique @map("idempotency_key")
+  status         JournalEntryStatus @default(PENDING)
+  source         JournalSource
+  description    String
+  correlationId  String             @map("correlation_id")
+  postedAt       DateTime?          @map("posted_at")
+  reversedAt     DateTime?          @map("reversed_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  lines          JournalEntryLine[]
+  transactions   Transaction[]
+
+  @@index([status])
+  @@index([correlationId])
+  @@index([postedAt])
+  @@map("journal_entries")
+}
+
+model JournalEntryLine {
+  id              String          @id @default(uuid())
+  journalEntryId  String          @map("journal_entry_id")
+  ledgerAccountId String          @map("ledger_account_id")
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(28, 4) // High-precision financial balance representation
+  currency        Currency
+  description     String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  journalEntry    JournalEntry       @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  ledgerAccount   LedgerAccount      @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  currencyDef     CurrencyDefinition @relation(fields: [currency], references: [code], onDelete: Restrict)
+
+  @@index([journalEntryId])
+  @@index([ledgerAccountId])
+  @@index([currency])
+  @@index([direction])
+  @@map("journal_entry_lines")
+}
+
+// ==============================================================================
+// 6. TRANSACTION & TRANSFER RECORDS
+// ==============================================================================
+
+model Transaction {
+  id             String            @id @default(uuid())
+  reference      String            @unique
+  idempotencyKey String            @unique @map("idempotency_key")
+  accountId      String            @map("account_id")
+  journalEntryId String?           @map("journal_entry_id")
+  type           TransactionType
+  amount         Decimal           @db.Decimal(28, 4)
+  currency       Currency
+  feeAmount      Decimal           @default(0) @map("fee_amount") @db.Decimal(28, 4)
+  status         TransactionStatus @default(PENDING)
+  failureReason  String?           @map("failure_reason")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  journalEntry   JournalEntry?     @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  transfer       Transfer?
+  complianceChecks ComplianceCheck[]
+
+  @@index([accountId])
+  @@index([status])
+  @@index([type])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+model Transfer {
+  id                   String           @id @default(uuid())
+  transactionId        String           @unique @map("transaction_id")
+  sourceAccountId      String           @map("source_account_id")
+  destinationAccountId String?          @map("destination_account_id") // Null for external payout
+  beneficiaryId        String?          @map("beneficiary_id")
+  transferType         TransferType     @map("transfer_type")
+  senderCurrency       Currency         @map("sender_currency")
+  receiverCurrency     Currency         @map("receiver_currency")
+  sourceAmount         Decimal          @map("source_amount") @db.Decimal(28, 4)
+  destAmount           Decimal          @map("dest_amount") @db.Decimal(28, 4)
+  exchangeRate         Decimal?         @map("exchange_rate") @db.Decimal(18, 8)
+  status               TransferStatus   @default(INITIATED)
+  reconciliationRef    String?          @map("reconciliation_ref")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  transaction          Transaction      @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  sourceAccount        Account          @relation("SourceAccountTransfers", fields: [sourceAccountId], references: [id], onDelete: Restrict)
+  destinationAccount   Account?         @relation("DestinationAccountTransfers", fields: [destinationAccountId], references: [id], onDelete: Restrict)
+  beneficiary          Beneficiary?     @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  statusHistory        TransferStatusHistory[]
+  auditEvents          TransferAuditEvent[]
+
+  @@index([sourceAccountId])
+  @@index([destinationAccountId])
+  @@index([status])
+  @@map("transfers")
+}
+
+model TransferStatusHistory {
+  id         String   @id @default(uuid())
+  transferId String   @map("transfer_id")
+  fromStatus String?  @map("from_status")
+  toStatus   String   @map("to_status")
+  reason     String?
+  changedBy  String?  @map("changed_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  transfer   Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@index([createdAt])
+  @@map("transfer_status_history")
+}
+
+model TransferAuditEvent {
+  id         String   @id @default(uuid())
+  transferId String   @map("transfer_id")
+  actorId    String   @map("actor_id")
+  action     String
+  reason     String?
+  metadata   Json?
+  timestamp  DateTime @default(now())
+
+  transfer   Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@index([timestamp])
+  @@map("transfer_audit_events")
+}
+
+model Beneficiary {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  beneficiaryName   String   @map("beneficiary_name")
+  beneficiaryType   String   @default("INDIVIDUAL") @map("beneficiary_type") // INDIVIDUAL, BUSINESS
+  accountIdentifier String   @map("account_identifier") // Masked or simulated account ref
+  bankCode          String?  @map("bank_code")
+  countryCode       String   @map("country_code")
+  currency          Currency
+  routingType       String   @default("LOCAL") @map("routing_type") // LOCAL, ACH, PIX, CEMAC_GIMAC, SWIFT
+  description       String?
+  status            String   @default("ACTIVE") // ACTIVE, INACTIVE, BLOCKED
+  isVerified        Boolean  @default(false) @map("is_verified")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user              User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transfers         Transfer[]
+
+  @@index([userId])
+  @@index([countryCode])
+  @@unique([userId, accountIdentifier, currency, status])
+  @@map("beneficiaries")
+}
+
+// ==============================================================================
+// 7. COMPLIANCE & VERIFICATION RECORDS
+// ==============================================================================
+
+model VerificationRecord {
+  id                   String             @id @default(uuid())
+  userId               String             @map("user_id")
+  tierLevel            VerificationTier   @default(TIER_0_UNVERIFIED) @map("tier_level")
+  status               VerificationStatus @default(NOT_STARTED)
+  documentType         String?            @map("document_type")
+  verificationProvider String?            @map("verification_provider")
+  reviewedByUserId     String?            @map("reviewed_by_user_id")
+  reviewedAt           DateTime?          @map("reviewed_at")
+  rejectionReason      String?            @map("rejection_reason")
+  expiresAt            DateTime?          @map("expires_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([status])
+  @@map("verification_records")
+}
+
+model ComplianceCheck {
+  id            String              @id @default(uuid())
+  userId        String              @map("user_id")
+  transactionId String?             @map("transaction_id")
+  checkType     ComplianceCheckType @map("check_type")
+  status        ComplianceStatus    @default(CLEAR)
+  riskScore     Int                 @default(0) @map("risk_score") // 0 to 100
+  flags         Json?
+  notes         String?
+  reviewedAt    DateTime?           @map("reviewed_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transaction   Transaction?        @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([checkType])
+  @@map("compliance_checks")
+}
+
+// ==============================================================================
+// 8. AUDIT LOGGING & ADMINISTRATIVE RBAC
+// ==============================================================================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id") // Nullable for system tasks or anonymous attempts
+  targetId   String?  @map("target_id")
+  action     String
+  resource   String
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor      User?    @relation("ActorAuditEvents", fields: [actorId], references: [id], onDelete: SetNull)
+  targetUser User?    @relation("UserAuditEvents", fields: [targetId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([targetId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model AdminRoleAssignment {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  role      AdminRole
+  grantedBy String    @map("granted_by")
+  grantedAt DateTime  @default(now()) @map("granted_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([role])
+  @@map("admin_role_assignments")
+}
+
+// ==============================================================================
+// 9. IDEMPOTENCY KEY DISTRIBUTED DEDUPLICATION RECORD
+// ==============================================================================
+
+model IdempotencyRecord {
+  key          String   @id
+  scope        String   // e.g., "transfers.create", "journal.post"
+  requestHash  String   @map("request_hash")
+  statusCode   Int?     @map("status_code")
+  responseBody Json?    @map("response_body")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+// ==============================================================================
+// 10. AUTHENTICATION, SESSIONS, MFA & SECURITY AUDIT
+// ==============================================================================
+
+enum SecurityEventType {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  ACCOUNT_LOCKED
+  ACCOUNT_UNLOCKED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  EMAIL_VERIFIED
+  EMAIL_VERIFICATION_SENT
+  MFA_ENROLLED
+  MFA_VERIFIED
+  MFA_FAILED
+  MFA_RECOVERY_USED
+  SESSION_REVOKED
+  TOKEN_REFRESHED
+  TOKEN_REUSE_DETECTED
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  refreshTokenHash String   @unique @map("refresh_token_hash")
+  tokenFamilyId    String   @map("token_family_id")
+  ipAddress        String?  @map("ip_address")
+  userAgent        String?  @map("user_agent")
+  deviceInfo       String?  @map("device_info")
+  isRevoked        Boolean  @default(false) @map("is_revoked")
+  revokedReason    String?  @map("revoked_reason")
+  expiresAt        DateTime @map("expires_at")
+  lastActiveAt     DateTime @default(now()) @map("last_active_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenFamilyId])
+  @@index([refreshTokenHash])
+  @@map("sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("password_reset_tokens")
+}
+
+model UserMfa {
+  id              String            @id @default(uuid())
+  userId          String            @unique @map("user_id")
+  secretEncrypted String            @map("secret_encrypted") // AES-256-GCM encrypted TOTP secret
+  secretIv        String            @map("secret_iv")
+  secretTag       String            @map("secret_tag")
+  isEnabled       Boolean           @default(false) @map("is_enabled")
+  verifiedAt      DateTime?         @map("verified_at")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryCodes   MfaRecoveryCode[]
+
+  @@map("user_mfa")
+}
+
+model MfaRecoveryCode {
+  id        String    @id @default(uuid())
+  userMfaId String    @map("user_mfa_id")
+  codeHash  String    @map("code_hash") // SHA-256 hash of recovery code
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  userMfa   UserMfa   @relation(fields: [userMfaId], references: [id], onDelete: Cascade)
+
+  @@index([userMfaId])
+  @@map("mfa_recovery_codes")
+}
+
+model LoginSecurityEvent {
+  id        String            @id @default(uuid())
+  userId    String?           @map("user_id")
+  email     String?
+  eventType SecurityEventType @map("event_type")
+  ipAddress String?           @map("ip_address")
+  userAgent String?           @map("user_agent")
+  details   Json?
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("login_security_events")
+}
+
+// ==============================================================================
+// 11. CUSTOMER ONBOARDING, PROFILES & KYC WORKFLOW (STAGE 1, PROMPT 04)
+// ==============================================================================
+
+enum CustomerType {
+  INDIVIDUAL
+  BUSINESS
+}
+
+enum OnboardingStatus {
+  DRAFT
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  ADDITIONAL_INFORMATION_REQUIRED
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum OnboardingStepName {
+  WELCOME_COUNTRY
+  CUSTOMER_TYPE
+  PROFILE_INFO
+  CONTACT_INFO
+  SERVICE_PREFERENCES
+  VERIFICATION_PREP
+  SIMULATED_KYC
+  ELIGIBILITY_ASSESSMENT
+  REVIEW_DECISION
+  COMPLETION
+}
+
+enum KycReviewStatus {
+  NOT_STARTED
+  PENDING
+  UNDER_REVIEW
+  ADDITIONAL_INFORMATION_REQUIRED
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model OnboardingApplication {
+  id                   String             @id @default(uuid())
+  userId               String             @map("user_id")
+  customerType         CustomerType       @default(INDIVIDUAL) @map("customer_type")
+  market               String             @default("US")
+  currentStep          OnboardingStepName @default(WELCOME_COUNTRY) @map("current_step")
+  status               OnboardingStatus   @default(DRAFT)
+  targetTier           VerificationTier   @default(TIER_1_BASIC) @map("target_tier")
+  selectedServices     Json?              @map("selected_services")
+  profileDraft         Json?              @map("profile_draft")
+  submittedAt          DateTime?          @map("submitted_at")
+  reviewedAt           DateTime?          @map("reviewed_at")
+  reviewedBy           String?            @map("reviewed_by")
+  reviewNotes          String?            @map("review_notes")
+  rejectionReason      String?            @map("rejection_reason")
+  expiresAt            DateTime?          @map("expires_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps                OnboardingStep[]
+  statusHistory        OnboardingStatusHistory[]
+  requirements         VerificationRequirement[]
+  eligibilityAssessments EligibilityAssessment[]
+  simulatedDocuments   SimulatedDocumentReference[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([market])
+  @@map("onboarding_applications")
+}
+
+model OnboardingStep {
+  id            String             @id @default(uuid())
+  applicationId String             @map("application_id")
+  stepName      OnboardingStepName @map("step_name")
+  stepNumber    Int                @map("step_number")
+  isCompleted   Boolean            @default(false) @map("is_completed")
+  completedAt   DateTime?          @map("completed_at")
+  stepData      Json?              @map("step_data")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  application   OnboardingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, stepName])
+  @@index([applicationId])
+  @@map("onboarding_steps")
+}
+
+model OnboardingStatusHistory {
+  id            String            @id @default(uuid())
+  applicationId String            @map("application_id")
+  fromStatus    OnboardingStatus  @map("from_status")
+  toStatus      OnboardingStatus  @map("to_status")
+  reason        String?
+  actorId       String?           @map("actor_id")
+  actorRole     String?           @map("actor_role")
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  application   OnboardingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([createdAt])
+  @@map("onboarding_status_history")
+}
+
+model VerificationRequirement {
+  id              String            @id @default(uuid())
+  applicationId   String            @map("application_id")
+  requirementKey  String            @map("requirement_key")
+  title           String
+  description     String
+  isSatisfied     Boolean           @default(false) @map("is_satisfied")
+  satisfiedAt     DateTime?         @map("satisfied_at")
+  rejectionReason String?           @map("rejection_reason")
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  application     OnboardingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([requirementKey])
+  @@map("verification_requirements")
+}
+
+model EligibilityAssessment {
+  id                   String            @id @default(uuid())
+  applicationId        String            @map("application_id")
+  isEligible           Boolean           @map("is_eligible")
+  assessmentTier       VerificationTier  @map("assessment_tier")
+  approvedServices     Json              @map("approved_services")
+  restrictedServices   Json              @map("restricted_services")
+  missingRequirements  Json              @map("missing_requirements")
+  riskScore            Int               @default(0) @map("risk_score")
+  notes                String?
+  assessedAt           DateTime          @default(now()) @map("assessed_at")
+
+  application          OnboardingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([isEligible])
+  @@map("eligibility_assessments")
+}
+
+model SimulatedDocumentReference {
+  id                    String          @id @default(uuid())
+  applicationId         String          @map("application_id")
+  documentType          String          @map("document_type") // PASSPORT, DRIVERS_LICENSE, NATIONAL_ID, PROOF_OF_ADDRESS
+  documentNumberMasked  String          @map("document_number_masked")
+  issuingCountry        String          @map("issuing_country")
+  simulatedStorageRef   String          @map("simulated_storage_ref")
+  status                KycReviewStatus @default(PENDING)
+  rejectionReason       String?         @map("rejection_reason")
+  createdAt             DateTime        @default(now()) @map("created_at")
+
+  application           OnboardingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([status])
+  @@map("simulated_document_references")
+}
+
+// ==============================================================================
+// 10. CUSTOMER SERVICES (STAGE 2, PROMPT 11)
+// ==============================================================================
+
+model Notification {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  category      String    // ACCOUNT, TRANSFER, COMPLIANCE, SECURITY, SUPPORT, SYSTEM
+  title         String
+  message       String
+  isRead        Boolean   @default(false) @map("is_read")
+  readAt        DateTime? @map("read_at")
+  referenceId   String?   @map("reference_id")
+  referenceType String?   @map("reference_type")
+  metadata      Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id              String                 @id @default(uuid())
+  ticketReference String                 @unique @map("ticket_reference")
+  customerId      String                 @map("customer_id")
+  subject         String
+  category        String                 // ACCOUNT_ACCESS, TRANSFERS_PAYMENTS, COMPLIANCE_KYC, TECHNICAL_SUPPORT, GENERAL_INQUIRY
+  description     String
+  priority        String                 @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status          String                 @default("OPEN") // OPEN, IN_PROGRESS, WAITING_FOR_CUSTOMER, RESOLVED, CLOSED
+  assignedStaffId String?                @map("assigned_staff_id")
+  closedAt        DateTime?              @map("closed_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  customer        User                   @relation("CustomerSupportTickets", fields: [customerId], references: [id], onDelete: Restrict)
+  assignedStaff   User?                  @relation("AssignedSupportTickets", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  messages        SupportMessage[]
+  history         SupportTicketHistory[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([assignedStaffId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id          String        @id @default(uuid())
+  ticketId    String        @map("ticket_id")
+  senderId    String        @map("sender_id")
+  senderRole  String        @map("sender_role")
+  message     String
+  isStaff     Boolean       @default(false) @map("is_staff")
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender      User          @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@map("support_messages")
+}
+
+model SupportTicketHistory {
+  id             String        @id @default(uuid())
+  ticketId       String        @map("ticket_id")
+  actorId        String        @map("actor_id")
+  previousStatus String        @map("previous_status")
+  newStatus      String        @map("new_status")
+  action         String
+  reason         String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor          User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@map("support_ticket_history")
+}
+
+model StatementRecord {
+  id                 String   @id @default(uuid())
+  statementReference String   @unique @map("statement_reference")
+  customerId         String   @map("customer_id")
+  accountId          String   @map("account_id")
+  currency           Currency
+  format             String   // CSV, PDF
+  startDate          DateTime @map("start_date")
+  endDate            DateTime @map("end_date")
+  openingBalance     Decimal  @map("opening_balance") @db.Decimal(18, 4)
+  closingBalance     Decimal  @map("closing_balance") @db.Decimal(18, 4)
+  transactionCount   Int      @default(0) @map("transaction_count")
+  filePath           String?  @map("file_path")
+  downloadToken      String?  @map("download_token")
+  downloadTokenHash  String?  @unique @map("download_token_hash")
+  downloadExpiresAt  DateTime? @map("download_expires_at")
+  isConsumed         Boolean  @default(false) @map("is_consumed")
+  consumedAt         DateTime? @map("consumed_at")
+  metadata           Json?
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  customer           User     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  account            Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([customerId])
+  @@index([accountId])
+  @@map("statement_records")
+}
+
+model NotificationOutbox {
+  id            String    @id @default(uuid())
+  eventId       String    @unique @map("event_id")
+  eventType     String    @map("event_type")
+  userId        String    @map("user_id")
+  category      String
+  title         String
+  message       String
+  referenceId   String?   @map("reference_id")
+  referenceType String?   @map("reference_type")
+  metadata      Json?
+  status        String    @default("PENDING") // PENDING, PROCESSED, FAILED
+  retryCount    Int       @default(0) @map("retry_count")
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  processedAt   DateTime? @map("processed_at")
+
+  @@index([status])
+  @@index([userId])
+  @@map("notification_outbox")
+}

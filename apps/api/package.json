@@ -1,0 +1,29 @@
+{
+  "name": "@novara/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc --noEmit",
+    "start": "node dist/main.js",
+    "test": "node --import tsx --test src/**/*.spec.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@novara/config": "*",
+    "@novara/database": "*",
+    "@novara/financial-engine": "*",
+    "@novara/shared": "*",
+    "@novara/validation": "*",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.0.0 || ^7.0.0"
+  }
+}

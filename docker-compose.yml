@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: novara-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-novara_dev_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-novara_dev_password_only_for_local_mock}
+      POSTGRES_DB: ${DB_NAME:-novara_dev_db}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-novara_dev_user} -d ${DB_NAME:-novara_dev_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - novara-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: novara-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - novara-network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  novara-network:
+    driver: bridge

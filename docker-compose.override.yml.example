@@ -1,0 +1,14 @@
+# Example local override for Docker Compose
+# Copy to 'docker-compose.override.yml' to customize local ports or volume mount locations
+# Note: 'docker-compose.override.yml' is excluded by .gitignore
+
+version: '3.8'
+
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"

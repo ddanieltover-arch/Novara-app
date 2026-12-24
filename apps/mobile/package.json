@@ -1,0 +1,22 @@
+{
+  "name": "@novara/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "expo start",
+    "build": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@novara/api-client": "*",
+    "@novara/financial-engine": "*",
+    "@novara/shared": "*",
+    "@novara/validation": "*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.0.0 || ^7.0.0"
+  }
+}

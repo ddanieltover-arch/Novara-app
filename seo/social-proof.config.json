@@ -1,0 +1,72 @@
+{
+  "enabled": true,
+  "displaySeconds": 7,
+  "startDelaySeconds": 2,
+  "intervalSeconds": 12,
+  "maxPerSession": 6,
+  "dataWindowDays": 14,
+  "minimumDelayMinutes": 15,
+  "minOrdersToEnablePurchases": 5,
+  "kThreshold": 3,
+  "locationGranularityByCountry": {
+    "US": "state",
+    "GB": "city_or_region",
+    "CA": "province",
+    "AU": "state",
+    "NG": "state",
+    "BR": "country",
+    "CM": "country",
+    "EU": "country",
+    "DEFAULT": "country"
+  },
+  "productKindsEnabled": {
+    "retail": false,
+    "wholesale": false,
+    "promo": false
+  },
+  "showQuantity": false,
+  "excludeCategories": [
+    "financial-services",
+    "banking",
+    "transfers",
+    "cards",
+    "health",
+    "medical",
+    "sexual-wellness",
+    "pregnancy-fertility",
+    "adult",
+    "legal",
+    "children",
+    "medications"
+  ],
+  "excludeProducts": [],
+  "excludePages": [
+    "cart",
+    "checkout",
+    "payment",
+    "account",
+    "portal",
+    "admin",
+    "login",
+    "register",
+    "thank-you",
+    "order-confirmation",
+    "privacy",
+    "terms",
+    "cookies",
+    "404"
+  ],
+  "fallbackTypesEnabled": {
+    "aggregatePurchases": false,
+    "bestseller": false,
+    "newArrival": false,
+    "customerRating": false,
+    "lowStock": false,
+    "supportedMarkets": true,
+    "platformHighlight": true
+  },
+  "position": "bottom-left",
+  "theme": "editorial-light",
+  "previewMode": false,
+  "privacyDisclosure": "We display anonymized platform notices only (public product capabilities and supported market information). No personal customer or transaction information is shown."
+}

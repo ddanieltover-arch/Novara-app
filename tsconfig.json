@@ -1,0 +1,42 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "types": ["vite/client", "node"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./*"],
+      "@novara/financial-engine": ["./packages/financial-engine/src/index.ts"],
+      "@novara/financial-engine/*": ["./packages/financial-engine/src/*"],
+      "@novara/validation": ["./packages/validation/src/index.ts"],
+      "@novara/validation/*": ["./packages/validation/src/*"],
+      "@novara/shared": ["./packages/shared/src/index.ts"],
+      "@novara/shared/*": ["./packages/shared/src/*"],
+      "@novara/database": ["./packages/database/src/index.ts"],
+      "@novara/database/*": ["./packages/database/src/*"],
+      "@novara/config": ["./packages/config/src/index.ts"],
+      "@novara/config/*": ["./packages/config/src/*"],
+      "@novara/api-client": ["./packages/api-client/src/index.ts"],
+      "@novara/api-client/*": ["./packages/api-client/src/*"],
+      "@novara/ui": ["./packages/ui/src/index.ts"],
+      "@novara/ui/*": ["./packages/ui/src/*"]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src", "apps", "packages", "server.ts"],
+  "exclude": ["dist", "node_modules"]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@novara/admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "tsc --noEmit",
+    "start": "next start -p 3002",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@novara/api-client": "*",
+    "@novara/financial-engine": "*",
+    "@novara/shared": "*",
+    "@novara/ui": "*",
+    "@novara/validation": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.0.0 || ^7.0.0"
+  }
+}

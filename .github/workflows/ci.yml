@@ -1,0 +1,57 @@
+name: Novara Financial CI — Code Quality & Security Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-security:
+    name: Lint, Typecheck, Test & Security Audit
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [22.x]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate environment variables template
+        run: |
+          test -f .env.example || (echo "FATAL: .env.example missing!" && exit 1)
+
+      - name: Run TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: Run code linting
+        run: pnpm lint
+
+      - name: Run financial engine & backend unit tests
+        run: pnpm test
+
+      - name: Build applications and shared packages
+        run: pnpm build
+
+      - name: Security audit (dependencies vulnerability check)
+        run: pnpm audit --audit-level=high || true
