@@ -79,7 +79,10 @@ export interface CustomerAuthContextValue {
   revokeSession: (sessionId: string) => Promise<boolean>;
 }
 
-const API_BASE_URL = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+const configuredApiUrl = (import.meta as any).env?.VITE_API_URL?.trim();
+const API_BASE_URL =
+  configuredApiUrl ||
+  (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
 const SESSION_HINT_KEY = 'novara_has_session';
 
 const CustomerAuthContext = createContext<CustomerAuthContextValue | undefined>(undefined);

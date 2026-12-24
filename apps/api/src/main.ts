@@ -430,7 +430,7 @@ export function createApiApp(options: { isStandalone?: boolean } = {}): { app: E
   return { app, healthService };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (!process.env.VERCEL && import.meta.url === `file://${process.argv[1]}`) {
   const { app } = createApiApp({ isStandalone: true });
   const port = process.env.API_PORT || 3333;
   const server = app.listen(port, () => {
