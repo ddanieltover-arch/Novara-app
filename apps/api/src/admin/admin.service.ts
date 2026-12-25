@@ -198,7 +198,26 @@ export class AdminService {
     const pendingApps = allApps.filter((a) => a.status === 'SUBMITTED' || a.status === 'UNDER_REVIEW').length;
 
     const securityEvents = authStore.getSecurityEvents(100);
-    const activeSessions = authStore.getTotalActiveSessions();
+    let totalSecurityEvents = securityEvents.length;
+    let activeSessions = authStore.getTotalActiveSessions();
+
+    if (databaseService.connectionState) {
+      try {
+        const [dbSecurityEventCount, dbActiveSessionCount] = await Promise.all([
+          databaseService.prisma.loginSecurityEvent.count(),
+          databaseService.prisma.session.count({
+            where: {
+              isRevoked: false,
+              expiresAt: { gt: new Date() },
+            },
+          }),
+        ]);
+        totalSecurityEvents = Math.max(dbSecurityEventCount, totalSecurityEvents);
+        activeSessions = dbActiveSessionCount;
+      } catch {
+        // Fallback gracefully to in-memory security telemetry
+      }
+    }
 
     return {
       overview: {
@@ -240,7 +259,7 @@ export class AdminService {
         },
       },
       security: {
-        totalSecurityEvents: securityEvents.length,
+        totalSecurityEvents,
         activeSessions,
       },
     };
@@ -256,6 +275,7 @@ export class AdminService {
     market?: string;
   }): Promise<AdminCustomerSummary[]> {
     const allUsers = await authStore.getAllUsers();
+    await onboardingStore.getAllApplications();
     let customers = allUsers.filter((u) => u.role === 'INDIVIDUAL' || u.role === 'BUSINESS');
 
     if (filter?.role && filter.role !== 'ALL') {
@@ -314,9 +334,15 @@ export class AdminService {
    * Get complete customer details for administrative inspection
    */
   public async getCustomerById(customerId: string): Promise<any> {
+    await authStore.getAllUsers();
+    await onboardingStore.getAllApplications();
     const user = authStore.findUserById(customerId);
     if (!user) {
-      throw new Error(`Customer '${customerId}' was not found.`);
+      throw new AdminCustomerError(
+        404,
+        `Customer '${customerId}' was not found.`,
+        'CUSTOMER_NOT_FOUND',
+      );
     }
 
     const accounts = await customerAccountRepository.findByCustomerId(customerId);
@@ -841,13 +867,28 @@ export class AdminService {
     source?: string;
     limit?: number;
   }): Promise<AdminAuditLogEntry[]> {
-    const limit = filter?.limit || 50;
+    const requestedLimit = Number.isFinite(filter?.limit) && (filter?.limit as number) > 0
+      ? Math.min(Math.floor(filter!.limit!), 500)
+      : 50;
+    const hasNarrowingFilter = Boolean(
+      (filter?.source && filter.source !== 'ALL') ||
+        (filter?.action && filter.action.trim().length > 0) ||
+        (filter?.actor && filter.actor.trim().length > 0),
+    );
+    const fetchLimit = hasNarrowingFilter ? Math.min(Math.max(requestedLimit * 4, 200), 500) : requestedLimit;
     const entries: AdminAuditLogEntry[] = [];
+    const seenIds = new Set<string>();
+    const pushUnique = (entry: AdminAuditLogEntry) => {
+      if (!seenIds.has(entry.id)) {
+        seenIds.add(entry.id);
+        entries.push(entry);
+      }
+    };
 
     // 1. Account audit events
-    const accountEvents = await customerAccountRepository.getAuditEvents(undefined, limit);
+    const accountEvents = await customerAccountRepository.getAuditEvents(undefined, fetchLimit);
     for (const e of accountEvents) {
-      entries.push({
+      pushUnique({
         id: e.id,
         source: 'ACCOUNT',
         actorId: e.actorId,
@@ -860,9 +901,9 @@ export class AdminService {
     }
 
     // 2. Transfer audit events
-    const transferEvents = await transferRepository.getAuditEvents(undefined, limit);
+    const transferEvents = await transferRepository.getAuditEvents(undefined, fetchLimit);
     for (const e of transferEvents) {
-      entries.push({
+      pushUnique({
         id: e.id,
         source: 'TRANSFER',
         actorId: e.actorId,
@@ -874,10 +915,10 @@ export class AdminService {
       });
     }
 
-    // 3. Security events
-    const secEvents = authStore.getSecurityEvents(limit);
+    // 3. Security events (in-memory cache + persisted database records)
+    const secEvents = authStore.getSecurityEvents(fetchLimit);
     for (const s of secEvents) {
-      entries.push({
+      pushUnique({
         id: s.id,
         source: 'SECURITY',
         actorId: s.userId || 'ANONYMOUS',
@@ -889,10 +930,33 @@ export class AdminService {
       });
     }
 
+    if (databaseService.connectionState) {
+      try {
+        const dbSecEvents = await databaseService.prisma.loginSecurityEvent.findMany({
+          take: fetchLimit,
+          orderBy: { createdAt: 'desc' },
+        });
+        for (const s of dbSecEvents) {
+          pushUnique({
+            id: s.id,
+            source: 'SECURITY',
+            actorId: s.userId || 'ANONYMOUS',
+            action: s.eventType,
+            resource: s.email || 'unknown',
+            reason: (s.details as any)?.reason ? String((s.details as any).reason) : undefined,
+            metadata: { ipAddress: s.ipAddress, userAgent: s.userAgent, details: s.details },
+            timestamp: s.createdAt.toISOString(),
+          });
+        }
+      } catch {
+        // Fallback gracefully to in-memory security events if database query fails
+      }
+    }
+
     // 4. Ledger & Compliance audit logs
-    const ledgerLogs = ledgerService.getAuditHistory({ limit });
+    const ledgerLogs = ledgerService.getAuditHistory({ limit: fetchLimit });
     for (const l of ledgerLogs) {
-      entries.push({
+      pushUnique({
         id: l.id,
         source: 'LEDGER',
         actorId: l.actorId || 'SYSTEM',
@@ -908,24 +972,20 @@ export class AdminService {
     if (databaseService.connectionState) {
       try {
         const dbLogs = await databaseService.prisma.auditLog.findMany({
-          take: limit,
+          take: fetchLimit,
           orderBy: { createdAt: 'desc' },
         });
-        const existingIds = new Set(entries.map((e) => e.id));
         for (const dl of dbLogs) {
-          if (!existingIds.has(dl.id)) {
-            entries.push({
-              id: dl.id,
-              source: 'LEDGER',
-              actorId: dl.actorId || (dl.metadata as any)?.rawActorId || 'SYSTEM',
-              action: dl.action,
-              resource: dl.resource,
-              reason: (dl.metadata as any)?.reason ? String((dl.metadata as any).reason) : undefined,
-              metadata: (dl.metadata as any) ?? undefined,
-              timestamp: dl.createdAt.toISOString(),
-            });
-            existingIds.add(dl.id);
-          }
+          pushUnique({
+            id: dl.id,
+            source: 'LEDGER',
+            actorId: dl.actorId || (dl.metadata as any)?.rawActorId || 'SYSTEM',
+            action: dl.action,
+            resource: dl.resource,
+            reason: (dl.metadata as any)?.reason ? String((dl.metadata as any).reason) : undefined,
+            metadata: (dl.metadata as any) ?? undefined,
+            timestamp: dl.createdAt.toISOString(),
+          });
         }
       } catch {
         // Fallback gracefully to in-memory ledger logs if database query fails
@@ -939,20 +999,23 @@ export class AdminService {
     if (filter?.source && filter.source !== 'ALL') {
       filtered = filtered.filter((e) => e.source === filter.source);
     }
-    if (filter?.action) {
-      filtered = filtered.filter((e) => e.action.toLowerCase().includes(filter.action!.toLowerCase()));
+    if (filter?.action && filter.action.trim()) {
+      const q = filter.action.trim().toLowerCase();
+      filtered = filtered.filter((e) => e.action.toLowerCase().includes(q));
     }
-    if (filter?.actor) {
-      filtered = filtered.filter((e) => e.actorId.toLowerCase().includes(filter.actor!.toLowerCase()));
+    if (filter?.actor && filter.actor.trim()) {
+      const q = filter.actor.trim().toLowerCase();
+      filtered = filtered.filter((e) => e.actorId.toLowerCase().includes(q));
     }
 
-    return filtered.slice(0, limit);
+    return filtered.slice(0, requestedLimit);
   }
 
   /**
    * List onboarding applications for compliance workspace
    */
   public async listComplianceApplications(): Promise<any[]> {
+    await authStore.getAllUsers();
     const allApps = await onboardingStore.getAllApplications();
     return allApps.map((app) => {
       const user = authStore.findUserById(app.userId);

@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useCustomerAuth } from '../../context/CustomerAuthContext.tsx';
+import { subscribeSyncEvents } from '../../utils/liveSync.ts';
 
 export const SecurityMonitoring: React.FC = () => {
   const { apiClient, user } = useCustomerAuth();
@@ -14,25 +15,32 @@ export const SecurityMonitoring: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [eventTypeFilter, setEventTypeFilter] = useState('ALL');
 
-  const fetchSecurityEvents = useCallback(async () => {
-    setIsLoading(true);
+  const fetchSecurityEvents = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const res = await apiClient.getAdminAuditLogs({ source: 'SECURITY', limit: 100 });
       if (res.success && res.data) {
         setSecurityEvents(res.data);
       } else {
-        setError((res as any).error?.message || 'Unable to load security events.');
+        setError((res as any).message || (res as any).error?.message || 'Unable to load security events.');
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to reach the security log service.');
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [apiClient]);
 
   useEffect(() => {
     fetchSecurityEvents();
+    const onFocus = () => fetchSecurityEvents(true);
+    window.addEventListener('focus', onFocus);
+    const unsubscribe = subscribeSyncEvents(() => fetchSecurityEvents(true));
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      unsubscribe();
+    };
   }, [fetchSecurityEvents, user?.id]);
 
   const filteredEvents = securityEvents.filter((e) => {
@@ -41,8 +49,11 @@ export const SecurityMonitoring: React.FC = () => {
   });
 
   const actionColor = (action?: string) => {
-    if (action?.includes('SUCCESS')) return 'text-emerald-800';
-    if (action?.includes('FAIL')) return 'text-rose-700';
+    if (action?.includes('SUCCESS') || action?.includes('VERIFIED')) return 'text-emerald-800';
+    if (action?.includes('FAIL') || action?.includes('LOCKED') || action?.includes('REUSE_DETECTED')) {
+      return 'text-rose-700';
+    }
+    if (action?.includes('REVOKED') || action?.includes('RESET')) return 'text-amber-700';
     return 'text-slate-700';
   };
 
@@ -59,7 +70,7 @@ export const SecurityMonitoring: React.FC = () => {
 
         <button
           type="button"
-          onClick={fetchSecurityEvents}
+          onClick={() => fetchSecurityEvents()}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-medium transition-colors self-start sm:self-auto cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
@@ -105,8 +116,19 @@ export const SecurityMonitoring: React.FC = () => {
             <option value="ALL">All events</option>
             <option value="LOGIN_SUCCESS">Login succeeded</option>
             <option value="LOGIN_FAILED">Login failed</option>
-            <option value="MFA_CHALLENGE">MFA challenge</option>
-            <option value="PASSWORD_RESET">Password reset</option>
+            <option value="ACCOUNT_LOCKED">Account locked</option>
+            <option value="ACCOUNT_UNLOCKED">Account unlocked</option>
+            <option value="MFA_ENROLLED">MFA enrolled</option>
+            <option value="MFA_VERIFIED">MFA verified</option>
+            <option value="MFA_FAILED">MFA failed</option>
+            <option value="MFA_RECOVERY_USED">MFA recovery used</option>
+            <option value="PASSWORD_RESET_REQUESTED">Password reset requested</option>
+            <option value="PASSWORD_RESET_COMPLETED">Password reset completed</option>
+            <option value="EMAIL_VERIFICATION_SENT">Verification email sent</option>
+            <option value="EMAIL_VERIFIED">Email verified</option>
+            <option value="SESSION_REVOKED">Session revoked</option>
+            <option value="TOKEN_REFRESHED">Token refreshed</option>
+            <option value="TOKEN_REUSE_DETECTED">Token reuse detected</option>
           </select>
         </div>
 
@@ -116,7 +138,16 @@ export const SecurityMonitoring: React.FC = () => {
             <span>Loading security events…</span>
           </div>
         ) : error ? (
-          <div className="p-8 text-center text-xs text-rose-700">{error}</div>
+          <div className="p-8 text-center text-xs text-rose-700 space-y-2">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => fetchSecurityEvents()}
+              className="font-semibold text-emerald-900 hover:underline cursor-pointer"
+            >
+              Try again
+            </button>
+          </div>
         ) : filteredEvents.length === 0 ? (
           <div className="p-12 text-center text-xs text-slate-500">
             No security events match this filter.
@@ -143,7 +174,10 @@ export const SecurityMonitoring: React.FC = () => {
                     <td className="py-3 px-4 text-slate-700">{evt.resource}</td>
                     <td className="py-3 px-4 font-mono text-[11px] text-slate-500">{evt.actorId}</td>
                     <td className="py-3 px-5 text-right text-slate-500 tabular-nums whitespace-nowrap">
-                      {new Date(evt.timestamp).toLocaleTimeString()}
+                      {(() => {
+                        const d = evt.timestamp ? new Date(evt.timestamp) : null;
+                        return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : '—';
+                      })()}
                     </td>
                   </tr>
                 ))}

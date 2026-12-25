@@ -104,13 +104,26 @@ export class NovaraApiClient {
       headers,
     });
 
-    const json = (await response.json()) as ApiResponse<T>;
+    const rawText = await response.text();
+    let json: ApiResponse<T> | null = null;
+    if (rawText) {
+      try {
+        json = JSON.parse(rawText) as ApiResponse<T>;
+      } catch {
+        json = null;
+      }
+    }
+
     if (!response.ok) {
       const errorMsg = (json as any)?.message || `API error with status ${response.status}`;
       const err: any = new Error(errorMsg);
       err.status = response.status;
       err.error = (json as any)?.error;
       throw err;
+    }
+
+    if (!json) {
+      throw new Error(`Unexpected non-JSON response (status ${response.status}).`);
     }
 
     return json;
@@ -611,6 +624,20 @@ export class NovaraApiClient {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  }
+
+  public async getAdminEmailLogs(): Promise<ApiResponse<any>> {
+    return this.request<any>('/api/v1/admin/emails/logs', { method: 'GET' });
+  }
+
+  public async resendAdminEmail(logId: string): Promise<ApiResponse<any>> {
+    return this.request<any>(`/api/v1/admin/emails/${encodeURIComponent(logId)}/resend`, {
+      method: 'POST',
+    });
+  }
+
+  public async getAdminSocialProofPreview(): Promise<ApiResponse<any>> {
+    return this.request<any>('/api/v1/admin/social-proof/preview', { method: 'GET' });
   }
 
   // --- Account Lifecycle Admin Operations ---

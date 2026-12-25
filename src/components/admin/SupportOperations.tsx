@@ -66,6 +66,8 @@ export const SupportOperations: React.FC = () => {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   const isReadOnly = user?.role === 'READ_ONLY_AUDITOR';
+  const canLoadStaffDirectory =
+    user?.role === 'SUPER_ADMIN' || user?.role === 'READ_ONLY_AUDITOR';
 
   const fetchTickets = useCallback(async (silent = false) => {
     if (!silent) setIsLoadingTickets(true);
@@ -131,6 +133,10 @@ export const SupportOperations: React.FC = () => {
   }, [fetchTickets, loadTicketDetail, selectedTicket?.id]);
 
   useEffect(() => {
+    if (!canLoadStaffDirectory) {
+      setStaffList([]);
+      return;
+    }
     async function loadStaff() {
       try {
         const res = await apiClient.getAdminStaff();
@@ -142,7 +148,7 @@ export const SupportOperations: React.FC = () => {
       }
     }
     loadStaff();
-  }, [apiClient, user?.id]);
+  }, [apiClient, user?.id, canLoadStaffDirectory]);
 
   const handleAssign = async () => {
     if (!selectedTicket || !selectedStaffId || isReadOnly) return;
@@ -209,6 +215,7 @@ export const SupportOperations: React.FC = () => {
       if (res.success) {
         setStaffReply('');
         await loadTicketDetail(selectedTicket.id, true);
+        fetchTickets(true);
         emitSyncEvent({
           type: 'SUPPORT_UPDATED',
           targetCustomerId: selectedTicket.customerId,
@@ -360,28 +367,34 @@ export const SupportOperations: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-slate-100 text-xs">
                   <div className="space-y-2">
                     <label className="text-xs font-medium text-slate-700 block">Assigned agent</label>
-                    <div className="flex gap-2">
-                      <select
-                        value={selectedStaffId}
-                        onChange={(e) => setSelectedStaffId(e.target.value)}
-                        className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-emerald-800"
-                      >
-                        <option value="">Select staff member…</option>
-                        {staffList.map((st) => (
-                          <option key={st.id} value={st.id}>
-                            {st.email} ({st.role})
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={handleAssign}
-                        disabled={isUpdating || !selectedStaffId}
-                        className="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-950 text-white rounded-lg font-medium text-xs cursor-pointer disabled:opacity-40"
-                      >
-                        Assign
-                      </button>
-                    </div>
+                    {canLoadStaffDirectory ? (
+                      <div className="flex gap-2">
+                        <select
+                          value={selectedStaffId}
+                          onChange={(e) => setSelectedStaffId(e.target.value)}
+                          className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-emerald-800"
+                        >
+                          <option value="">Select staff member…</option>
+                          {staffList.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.email} ({st.role})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handleAssign}
+                          disabled={isUpdating || !selectedStaffId}
+                          className="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-950 text-white rounded-lg font-medium text-xs cursor-pointer disabled:opacity-40"
+                        >
+                          Assign
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                        Only a Super Admin can reassign tickets to other agents.
+                      </p>
+                    )}
                     <p className="text-[11px] text-slate-500">
                       Current owner: {selectedTicket.assignedStaffEmail || 'Unassigned'}
                     </p>
@@ -619,6 +632,17 @@ export const SupportOperations: React.FC = () => {
                   <RefreshCw className="w-5 h-5 animate-spin text-emerald-800" />
                   <span>Loading tickets…</span>
                 </div>
+              ) : actionError && tickets.length === 0 ? (
+                <div className="p-10 text-center space-y-2 text-xs">
+                  <div className="font-medium text-rose-700">{actionError}</div>
+                  <button
+                    type="button"
+                    onClick={() => fetchTickets()}
+                    className="font-semibold text-emerald-900 hover:underline cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                </div>
               ) : tickets.length === 0 ? (
                 <div className="p-12 text-center space-y-1">
                   <div className="text-sm font-medium text-slate-900">No tickets found</div>
@@ -717,7 +741,17 @@ export const SupportOperations: React.FC = () => {
                   <div className="text-base font-semibold text-slate-950">{customerResult.user.email}</div>
                   <div className="text-xs text-slate-400 font-mono mt-0.5">{customerResult.user.id}</div>
                 </div>
-                <span className="text-xs font-medium text-emerald-800">{customerResult.user.status}</span>
+                <span
+                  className={`text-xs font-medium ${
+                    customerResult.user.status === 'ACTIVE'
+                      ? 'text-emerald-800'
+                      : customerResult.user.status === 'SUSPENDED' || customerResult.user.status === 'DEACTIVATED'
+                        ? 'text-rose-700'
+                        : 'text-amber-700'
+                  }`}
+                >
+                  {customerResult.user.status}
+                </span>
               </div>
 
               <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
@@ -738,27 +772,37 @@ export const SupportOperations: React.FC = () => {
                 <div>
                   <dt className="text-slate-400">Accounts</dt>
                   <dd className="text-slate-900 font-medium mt-0.5 tabular-nums">
-                    {customerResult.accounts.length}
+                    {(customerResult.accounts || []).length}
                   </dd>
                 </div>
               </dl>
 
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <h3 className="text-xs font-medium text-slate-500">Linked accounts</h3>
-                <div className="divide-y divide-slate-100">
-                  {customerResult.accounts.map((acc: any) => (
-                    <div key={acc.id} className="py-3 flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-mono font-medium text-slate-950">{acc.accountNumber}</span>
-                        <span className="text-slate-400 ml-2">{acc.currency}</span>
-                        <span className="text-slate-500 ml-2">· {acc.status}</span>
-                      </div>
-                      <div className="font-mono font-semibold tabular-nums text-slate-950">
-                        {acc.currency} {acc.balance?.netBalance || acc.balance}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                {!customerResult.accounts || customerResult.accounts.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-2">No accounts linked to this customer yet.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {customerResult.accounts.map((acc: any) => {
+                      const netBalance =
+                        typeof acc.balance === 'string'
+                          ? acc.balance
+                          : acc.balance?.netBalance ?? '0.00';
+                      return (
+                        <div key={acc.id} className="py-3 flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-mono font-medium text-slate-950">{acc.accountNumber}</span>
+                            <span className="text-slate-400 ml-2">{acc.currency}</span>
+                            <span className="text-slate-500 ml-2">· {acc.status}</span>
+                          </div>
+                          <div className="font-mono font-semibold tabular-nums text-slate-950">
+                            {acc.currency} {netBalance}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

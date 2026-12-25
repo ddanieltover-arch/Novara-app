@@ -74,7 +74,23 @@ export const ReportsAnalytics: React.FC = () => {
     );
   }
 
-  const { overview, financialOperations } = metrics;
+  const overview = metrics.overview || {};
+  const financialOperations = metrics.financialOperations || {};
+  const volumeByCurrency = financialOperations.volumeByCurrency || {};
+  const transfersByStatus = financialOperations.transfersByStatus || {};
+  const ledgerIntegrity = financialOperations.ledgerIntegrity || {};
+
+  const renderIntegrityStatus = (code: 'USD' | 'BRL' | 'XAF') => {
+    const info = ledgerIntegrity[code];
+    if (!info) return <div className="text-xs text-slate-400 mt-1.5">Pending verification</div>;
+    return info.isBalanced ? (
+      <div className="text-xs text-emerald-800 mt-1.5">Reconciled</div>
+    ) : (
+      <div className="text-xs text-rose-700 mt-1.5 font-medium">
+        Out of balance ({info.netDelta ?? 'Δ'})
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -110,25 +126,25 @@ export const ReportsAnalytics: React.FC = () => {
           <div className="pb-4 md:pb-0 md:pr-6">
             <div className="text-xs text-slate-500">United States Dollar (USD)</div>
             <div className="text-2xl font-mono font-semibold tabular-nums text-slate-950 mt-2">
-              ${financialOperations.volumeByCurrency.USD}
+              ${volumeByCurrency.USD ?? '0.0000'}
             </div>
-            <div className="text-xs text-emerald-800 mt-1.5">Reconciled</div>
+            {renderIntegrityStatus('USD')}
           </div>
 
           <div className="py-4 md:py-0 md:px-6">
             <div className="text-xs text-slate-500">Brazilian Real (BRL)</div>
             <div className="text-2xl font-mono font-semibold tabular-nums text-slate-950 mt-2">
-              R$ {financialOperations.volumeByCurrency.BRL}
+              R$ {volumeByCurrency.BRL ?? '0.0000'}
             </div>
-            <div className="text-xs text-emerald-800 mt-1.5">Reconciled</div>
+            {renderIntegrityStatus('BRL')}
           </div>
 
           <div className="pt-4 md:pt-0 md:pl-6">
             <div className="text-xs text-slate-500">Central African CFA (XAF)</div>
             <div className="text-2xl font-mono font-semibold tabular-nums text-slate-950 mt-2">
-              FCFA {financialOperations.volumeByCurrency.XAF}
+              FCFA {volumeByCurrency.XAF ?? '0'}
             </div>
-            <div className="text-xs text-emerald-800 mt-1.5">Reconciled</div>
+            {renderIntegrityStatus('XAF')}
           </div>
         </div>
       </section>
@@ -140,19 +156,23 @@ export const ReportsAnalytics: React.FC = () => {
           <dl className="divide-y divide-slate-100 text-xs">
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Active</dt>
-              <dd className="font-mono font-semibold tabular-nums text-emerald-800">{overview.activeAccounts}</dd>
+              <dd className="font-mono font-semibold tabular-nums text-emerald-800">{overview.activeAccounts ?? 0}</dd>
+            </div>
+            <div className="py-3 flex justify-between">
+              <dt className="text-slate-600">Pending activation</dt>
+              <dd className="font-mono font-semibold tabular-nums text-blue-700">{overview.pendingAccounts ?? 0}</dd>
             </div>
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Restricted</dt>
-              <dd className="font-mono font-semibold tabular-nums text-amber-700">{overview.restrictedAccounts}</dd>
+              <dd className="font-mono font-semibold tabular-nums text-amber-700">{overview.restrictedAccounts ?? 0}</dd>
             </div>
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Suspended</dt>
-              <dd className="font-mono font-semibold tabular-nums text-rose-700">{overview.suspendedAccounts}</dd>
+              <dd className="font-mono font-semibold tabular-nums text-rose-700">{overview.suspendedAccounts ?? 0}</dd>
             </div>
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Closed</dt>
-              <dd className="font-mono font-semibold tabular-nums text-slate-500">{overview.closedAccounts}</dd>
+              <dd className="font-mono font-semibold tabular-nums text-slate-500">{overview.closedAccounts ?? 0}</dd>
             </div>
           </dl>
         </section>
@@ -163,19 +183,19 @@ export const ReportsAnalytics: React.FC = () => {
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Completed</dt>
               <dd className="font-mono font-semibold tabular-nums text-emerald-800">
-                {financialOperations.transfersByStatus.COMPLETED}
+                {transfersByStatus.COMPLETED ?? 0}
               </dd>
             </div>
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Processing & initiated</dt>
               <dd className="font-mono font-semibold tabular-nums text-blue-700">
-                {financialOperations.transfersByStatus.PROCESSING + financialOperations.transfersByStatus.INITIATED}
+                {(transfersByStatus.PROCESSING ?? 0) + (transfersByStatus.INITIATED ?? 0)}
               </dd>
             </div>
             <div className="py-3 flex justify-between">
               <dt className="text-slate-600">Failed & rejected</dt>
               <dd className="font-mono font-semibold tabular-nums text-rose-700">
-                {financialOperations.transfersByStatus.FAILED + financialOperations.transfersByStatus.REJECTED}
+                {(transfersByStatus.FAILED ?? 0) + (transfersByStatus.REJECTED ?? 0)}
               </dd>
             </div>
           </dl>

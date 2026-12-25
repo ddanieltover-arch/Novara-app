@@ -9942,7 +9942,24 @@ var AdminService = class {
     const allApps = await onboardingStore.getAllApplications();
     const pendingApps = allApps.filter((a) => a.status === "SUBMITTED" || a.status === "UNDER_REVIEW").length;
     const securityEvents = authStore.getSecurityEvents(100);
-    const activeSessions = authStore.getTotalActiveSessions();
+    let totalSecurityEvents = securityEvents.length;
+    let activeSessions = authStore.getTotalActiveSessions();
+    if (databaseService.connectionState) {
+      try {
+        const [dbSecurityEventCount, dbActiveSessionCount] = await Promise.all([
+          databaseService.prisma.loginSecurityEvent.count(),
+          databaseService.prisma.session.count({
+            where: {
+              isRevoked: false,
+              expiresAt: { gt: /* @__PURE__ */ new Date() }
+            }
+          })
+        ]);
+        totalSecurityEvents = Math.max(dbSecurityEventCount, totalSecurityEvents);
+        activeSessions = dbActiveSessionCount;
+      } catch {
+      }
+    }
     return {
       overview: {
         totalCustomers: customers.length,
@@ -9983,7 +10000,7 @@ var AdminService = class {
         }
       },
       security: {
-        totalSecurityEvents: securityEvents.length,
+        totalSecurityEvents,
         activeSessions
       }
     };
@@ -9993,6 +10010,7 @@ var AdminService = class {
    */
   async listCustomers(filter) {
     const allUsers = await authStore.getAllUsers();
+    await onboardingStore.getAllApplications();
     let customers = allUsers.filter((u) => u.role === "INDIVIDUAL" || u.role === "BUSINESS");
     if (filter?.role && filter.role !== "ALL") {
       customers = customers.filter((c) => c.role === filter.role);
@@ -10044,9 +10062,15 @@ var AdminService = class {
    * Get complete customer details for administrative inspection
    */
   async getCustomerById(customerId) {
+    await authStore.getAllUsers();
+    await onboardingStore.getAllApplications();
     const user = authStore.findUserById(customerId);
     if (!user) {
-      throw new Error(`Customer '${customerId}' was not found.`);
+      throw new AdminCustomerError(
+        404,
+        `Customer '${customerId}' was not found.`,
+        "CUSTOMER_NOT_FOUND"
+      );
     }
     const accounts = await customerAccountRepository.findByCustomerId(customerId);
     const enrichedAccounts = [];
@@ -10499,11 +10523,22 @@ var AdminService = class {
    * Multi-source forensic audit log query
    */
   async listAuditLogs(filter) {
-    const limit = filter?.limit || 50;
+    const requestedLimit = Number.isFinite(filter?.limit) && filter?.limit > 0 ? Math.min(Math.floor(filter.limit), 500) : 50;
+    const hasNarrowingFilter = Boolean(
+      filter?.source && filter.source !== "ALL" || filter?.action && filter.action.trim().length > 0 || filter?.actor && filter.actor.trim().length > 0
+    );
+    const fetchLimit = hasNarrowingFilter ? Math.min(Math.max(requestedLimit * 4, 200), 500) : requestedLimit;
     const entries = [];
-    const accountEvents = await customerAccountRepository.getAuditEvents(void 0, limit);
+    const seenIds = /* @__PURE__ */ new Set();
+    const pushUnique = (entry) => {
+      if (!seenIds.has(entry.id)) {
+        seenIds.add(entry.id);
+        entries.push(entry);
+      }
+    };
+    const accountEvents = await customerAccountRepository.getAuditEvents(void 0, fetchLimit);
     for (const e of accountEvents) {
-      entries.push({
+      pushUnique({
         id: e.id,
         source: "ACCOUNT",
         actorId: e.actorId,
@@ -10514,9 +10549,9 @@ var AdminService = class {
         timestamp: e.timestamp
       });
     }
-    const transferEvents = await transferRepository.getAuditEvents(void 0, limit);
+    const transferEvents = await transferRepository.getAuditEvents(void 0, fetchLimit);
     for (const e of transferEvents) {
-      entries.push({
+      pushUnique({
         id: e.id,
         source: "TRANSFER",
         actorId: e.actorId,
@@ -10527,9 +10562,9 @@ var AdminService = class {
         timestamp: e.timestamp
       });
     }
-    const secEvents = authStore.getSecurityEvents(limit);
+    const secEvents = authStore.getSecurityEvents(fetchLimit);
     for (const s of secEvents) {
-      entries.push({
+      pushUnique({
         id: s.id,
         source: "SECURITY",
         actorId: s.userId || "ANONYMOUS",
@@ -10540,9 +10575,30 @@ var AdminService = class {
         timestamp: s.createdAt ? new Date(s.createdAt).toISOString() : (/* @__PURE__ */ new Date()).toISOString()
       });
     }
-    const ledgerLogs = ledgerService.getAuditHistory({ limit });
+    if (databaseService.connectionState) {
+      try {
+        const dbSecEvents = await databaseService.prisma.loginSecurityEvent.findMany({
+          take: fetchLimit,
+          orderBy: { createdAt: "desc" }
+        });
+        for (const s of dbSecEvents) {
+          pushUnique({
+            id: s.id,
+            source: "SECURITY",
+            actorId: s.userId || "ANONYMOUS",
+            action: s.eventType,
+            resource: s.email || "unknown",
+            reason: s.details?.reason ? String(s.details.reason) : void 0,
+            metadata: { ipAddress: s.ipAddress, userAgent: s.userAgent, details: s.details },
+            timestamp: s.createdAt.toISOString()
+          });
+        }
+      } catch {
+      }
+    }
+    const ledgerLogs = ledgerService.getAuditHistory({ limit: fetchLimit });
     for (const l of ledgerLogs) {
-      entries.push({
+      pushUnique({
         id: l.id,
         source: "LEDGER",
         actorId: l.actorId || "SYSTEM",
@@ -10556,24 +10612,20 @@ var AdminService = class {
     if (databaseService.connectionState) {
       try {
         const dbLogs = await databaseService.prisma.auditLog.findMany({
-          take: limit,
+          take: fetchLimit,
           orderBy: { createdAt: "desc" }
         });
-        const existingIds = new Set(entries.map((e) => e.id));
         for (const dl of dbLogs) {
-          if (!existingIds.has(dl.id)) {
-            entries.push({
-              id: dl.id,
-              source: "LEDGER",
-              actorId: dl.actorId || dl.metadata?.rawActorId || "SYSTEM",
-              action: dl.action,
-              resource: dl.resource,
-              reason: dl.metadata?.reason ? String(dl.metadata.reason) : void 0,
-              metadata: dl.metadata ?? void 0,
-              timestamp: dl.createdAt.toISOString()
-            });
-            existingIds.add(dl.id);
-          }
+          pushUnique({
+            id: dl.id,
+            source: "LEDGER",
+            actorId: dl.actorId || dl.metadata?.rawActorId || "SYSTEM",
+            action: dl.action,
+            resource: dl.resource,
+            reason: dl.metadata?.reason ? String(dl.metadata.reason) : void 0,
+            metadata: dl.metadata ?? void 0,
+            timestamp: dl.createdAt.toISOString()
+          });
         }
       } catch {
       }
@@ -10583,18 +10635,21 @@ var AdminService = class {
     if (filter?.source && filter.source !== "ALL") {
       filtered = filtered.filter((e) => e.source === filter.source);
     }
-    if (filter?.action) {
-      filtered = filtered.filter((e) => e.action.toLowerCase().includes(filter.action.toLowerCase()));
+    if (filter?.action && filter.action.trim()) {
+      const q = filter.action.trim().toLowerCase();
+      filtered = filtered.filter((e) => e.action.toLowerCase().includes(q));
     }
-    if (filter?.actor) {
-      filtered = filtered.filter((e) => e.actorId.toLowerCase().includes(filter.actor.toLowerCase()));
+    if (filter?.actor && filter.actor.trim()) {
+      const q = filter.actor.trim().toLowerCase();
+      filtered = filtered.filter((e) => e.actorId.toLowerCase().includes(q));
     }
-    return filtered.slice(0, limit);
+    return filtered.slice(0, requestedLimit);
   }
   /**
    * List onboarding applications for compliance workspace
    */
   async listComplianceApplications() {
+    await authStore.getAllUsers();
     const allApps = await onboardingStore.getAllApplications();
     return allApps.map((app) => {
       const user = authStore.findUserById(app.userId);
@@ -10684,6 +10739,15 @@ var AdminController = class {
           meta: { timestamp: (/* @__PURE__ */ new Date()).toISOString() }
         });
       } catch (err) {
+        if (err instanceof AdminCustomerError) {
+          res.status(err.statusCode).json({
+            success: false,
+            statusCode: err.statusCode,
+            message: err.message,
+            error: err.code
+          });
+          return;
+        }
         next(err);
       }
     };

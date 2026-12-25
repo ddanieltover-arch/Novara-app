@@ -34,6 +34,7 @@ export const TransferMonitoring: React.FC = () => {
   const [selectedTransfer, setSelectedTransfer] = useState<TransferRecord | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const fetchTransfers = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -48,7 +49,7 @@ export const TransferMonitoring: React.FC = () => {
       if (res.success && res.data) {
         setTransfers(res.data);
       } else {
-        setError((res as any).error?.message || 'Unable to load transfers.');
+        setError((res as any).message || (res as any).error?.message || 'Unable to load transfers.');
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to reach the transfer service.');
@@ -71,12 +72,17 @@ export const TransferMonitoring: React.FC = () => {
   const handleInspectTransfer = async (t: TransferRecord) => {
     setSelectedTransfer(t);
     setHistoryLoading(true);
+    setHistoryError(null);
     setStatusHistory([]);
     try {
       const res = await apiClient.getTransferHistory(t.id);
       if (res.success && res.data) {
         setStatusHistory(res.data.statusHistory || []);
+      } else {
+        setHistoryError((res as any).message || 'Unable to load transfer history.');
       }
+    } catch (err: any) {
+      setHistoryError(err?.message || 'Unable to load transfer history.');
     } finally {
       setHistoryLoading(false);
     }
@@ -86,11 +92,11 @@ export const TransferMonitoring: React.FC = () => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
-      t.reference.toLowerCase().includes(q) ||
-      t.idempotencyKey.toLowerCase().includes(q) ||
-      t.sourceAccountNumber.toLowerCase().includes(q) ||
-      t.destinationAccountNumber.toLowerCase().includes(q) ||
-      t.sourceCustomerId.toLowerCase().includes(q)
+      (t.reference || '').toLowerCase().includes(q) ||
+      (t.idempotencyKey || '').toLowerCase().includes(q) ||
+      (t.sourceAccountNumber || '').toLowerCase().includes(q) ||
+      (t.destinationAccountNumber || '').toLowerCase().includes(q) ||
+      (t.sourceCustomerId || '').toLowerCase().includes(q)
     );
   });
 
@@ -308,6 +314,10 @@ export const TransferMonitoring: React.FC = () => {
               <h3 className="text-xs font-medium text-slate-500">Status transition history</h3>
               {historyLoading ? (
                 <div className="py-6 text-center text-xs text-slate-500">Loading history…</div>
+              ) : historyError ? (
+                <div className="py-4 px-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                  {historyError}
+                </div>
               ) : statusHistory.length === 0 ? (
                 <p className="text-xs text-slate-500">
                   Initial status {selectedTransfer.status} recorded on{' '}
@@ -326,7 +336,12 @@ export const TransferMonitoring: React.FC = () => {
                         {h.reason && <div className="text-[11px] text-slate-500 mt-0.5">{h.reason}</div>}
                       </div>
                       <div className="text-right text-[11px] text-slate-400 tabular-nums">
-                        <div>{new Date(h.changedAt).toLocaleTimeString()}</div>
+                        <div>
+                          {(() => {
+                            const d = h.changedAt ? new Date(h.changedAt) : null;
+                            return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : '—';
+                          })()}
+                        </div>
                         <div>{h.changedBy}</div>
                       </div>
                     </div>

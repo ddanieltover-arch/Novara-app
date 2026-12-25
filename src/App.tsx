@@ -10,7 +10,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { CustomerAuthProvider } from './context/CustomerAuthContext.tsx';
+import { CustomerAuthProvider, useCustomerAuth } from './context/CustomerAuthContext.tsx';
 import { ThemeProvider } from './context/ThemeContext.tsx';
 import { CustomerLayout } from './components/layout/CustomerLayout.tsx';
 import { type NavigationDestination } from './components/layout/Sidebar.tsx';
@@ -41,7 +41,7 @@ import { SettingsView } from './components/settings/SettingsView.tsx';
 
 // Enterprise Administration views (Stage 2, Prompt 10)
 import { AdminLayout } from './components/admin/AdminLayout.tsx';
-import { AdminDestination } from './components/admin/AdminSidebar.tsx';
+import { AdminDestination, canAccessAdminDestination } from './components/admin/AdminSidebar.tsx';
 import { AdminOverview } from './components/admin/AdminOverview.tsx';
 import { CustomerManagement } from './components/admin/CustomerManagement.tsx';
 import { AccountManagement } from './components/admin/AccountManagement.tsx';
@@ -82,12 +82,20 @@ function parseInitialRoute(): { mode: ViewMode; page: PublicPage } {
 
 function MainApp() {
   // Mode: 'marketing', 'customer', or 'admin'
+  const { user } = useCustomerAuth();
   const initialRoute = parseInitialRoute();
   const [viewMode, setViewMode] = useState<ViewMode>(initialRoute.mode);
   const [publicPage, setPublicPage] = useState<PublicPage>(initialRoute.page);
   const [customerDestination, setCustomerDestination] = useState<NavigationDestination>('overview');
   const [adminDestination, setAdminDestination] = useState<AdminDestination>('overview');
   const [isDevExplorerOpen, setIsDevExplorerOpen] = useState(false);
+
+  // Reset restricted admin destination if the active staff role lacks access
+  useEffect(() => {
+    if (viewMode === 'admin' && user?.role && !canAccessAdminDestination(user.role, adminDestination)) {
+      setAdminDestination('overview');
+    }
+  }, [viewMode, user?.role, adminDestination]);
 
   // Transfer & search navigation state
   const [transferSourceAccount, setTransferSourceAccount] = useState<CustomerAccountWithBalance | null>(null);
@@ -253,9 +261,13 @@ function MainApp() {
     }
   };
 
-  // Render Enterprise Admin views
+  // Render Enterprise Admin views with RBAC guard
   const renderAdminView = () => {
-    switch (adminDestination) {
+    const safeDestination =
+      user?.role && canAccessAdminDestination(user.role, adminDestination)
+        ? adminDestination
+        : 'overview';
+    switch (safeDestination) {
       case 'overview':
         return <AdminOverview onNavigate={(dest) => setAdminDestination(dest)} />;
       case 'customers':

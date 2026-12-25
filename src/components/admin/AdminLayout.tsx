@@ -16,7 +16,7 @@ import { useCustomerAuth } from '../../context/CustomerAuthContext.tsx';
 import { AuthPanel, STAFF_ROLES } from '../auth/AuthPanel.tsx';
 import { AdminSidebar, AdminDestination } from './AdminSidebar.tsx';
 import { ThemeToggle } from '../common/ThemeToggle.tsx';
-import { LanguageSwitcher } from '../common/LanguageSwitcher.tsx';
+import { LanguageSwitcher, LANGUAGE_OPTIONS } from '../common/LanguageSwitcher.tsx';
 
 interface AdminLayoutProps {
   currentDestination: AdminDestination;
@@ -60,7 +60,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   onOpenDevExplorer,
   children,
 }) => {
-  const { user, isLoading, logout } = useCustomerAuth();
+  const { user, isLoading, logout, language } = useCustomerAuth();
+  const activeLanguageLabel =
+    LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.label || 'English';
   const [collapsed, setCollapsed] = useState(false);
   const [isStaffMenuOpen, setIsStaffMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -249,7 +251,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="flex items-center gap-3 text-slate-400 shrink-0">
             <span>{user?.role ? ROLE_LABELS[user.role] || user.role : 'Not signed in'}</span>
             <span aria-hidden="true">·</span>
-            <span>English</span>
+            <span>{activeLanguageLabel}</span>
           </div>
         </div>
       </footer>

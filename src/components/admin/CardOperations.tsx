@@ -34,7 +34,11 @@ export const CardOperations: React.FC = () => {
     setError(null);
     try {
       const res = await apiClient.getAdminCardsOverview();
-      if (res.data) setOverview(res.data);
+      if (res.success && res.data) {
+        setOverview(res.data);
+      } else {
+        setError((res as any).message || (res as any).error?.message || 'Unable to load card operations.');
+      }
     } catch (err: any) {
       setError(err?.message || 'Unable to load card operations.');
     } finally {
@@ -50,7 +54,7 @@ export const CardOperations: React.FC = () => {
       }
     });
     return () => unsub();
-  }, [load]);
+  }, [load, user?.id]);
 
   const handleToggleFreeze = async (card: CardRecordDto) => {
     setBusyId(card.id);
@@ -140,6 +144,18 @@ export const CardOperations: React.FC = () => {
             >
               {kpi.value}
             </p>
+            {(() => {
+              const brl = Number(overview?.totalSettledVolumeByCurrency?.BRL || 0);
+              const xaf = Number(overview?.totalSettledVolumeByCurrency?.XAF || 0);
+              const extras = [
+                brl > 0 ? `R$ ${brl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null,
+                xaf > 0 ? `FCFA ${xaf.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : null,
+              ].filter(Boolean);
+              if (kpi.label === 'USD Spend Volume' && extras.length > 0) {
+                return <p className="text-[11px] text-slate-500 mt-1 font-mono">{extras.join(' · ')}</p>;
+              }
+              return null;
+            })()}
           </div>
         ))}
       </div>
@@ -177,7 +193,7 @@ export const CardOperations: React.FC = () => {
                     </p>
                   </td>
                   <td className="py-3.5 px-4 font-mono text-slate-700">
-                    {card.currency} · {card.accountNumber.slice(-6)}
+                    {card.currency} · {(card.accountNumber || '').slice(-6) || '—'}
                   </td>
                   <td className="py-3.5 px-4 font-mono tabular-nums text-slate-900">
                     {card.currency} {card.spentThisMonth} / {card.monthlyLimit}

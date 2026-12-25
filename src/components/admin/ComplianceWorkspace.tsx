@@ -4,7 +4,7 @@
  * Emits cross-portal sync events so customer KYC status updates immediately.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CheckCircle2, RefreshCw, X, Lock } from 'lucide-react';
 import { useCustomerAuth } from '../../context/CustomerAuthContext.tsx';
 import { emitSyncEvent, subscribeSyncEvents } from '../../utils/liveSync.ts';
@@ -52,6 +52,13 @@ export const ComplianceWorkspace: React.FC = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ success?: string; error?: string } | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const canReview = user?.role === 'SUPER_ADMIN' || user?.role === 'COMPLIANCE_OFFICER';
 
@@ -131,7 +138,8 @@ export const ComplianceWorkspace: React.FC = () => {
               : `Your verification application has been ${decisionText}.`,
         });
         await fetchApplications(true);
-        setTimeout(() => setSelectedApp(null), 950);
+        if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = window.setTimeout(() => setSelectedApp(null), 950);
       } else {
         setFeedback({ error: (res as any).error?.message || 'Unable to save compliance decision.' });
       }
@@ -222,7 +230,7 @@ export const ComplianceWorkspace: React.FC = () => {
                         <div className="text-[11px] text-slate-400">{app.currentStep}</div>
                       </td>
 
-                      <td className="py-3.5 px-4 text-slate-700">{app.userEmail}</td>
+                      <td className="py-3.5 px-4 text-slate-700">{app.userEmail || app.userId || '—'}</td>
 
                       <td className="py-3.5 px-4 font-mono text-slate-600">{app.market}</td>
 
@@ -288,7 +296,7 @@ export const ComplianceWorkspace: React.FC = () => {
             <dl className="grid grid-cols-2 gap-3 text-xs pb-4 border-b border-slate-100">
               <div>
                 <dt className="text-slate-400">Applicant</dt>
-                <dd className="text-slate-900 font-medium mt-0.5 truncate">{selectedApp.userEmail}</dd>
+                <dd className="text-slate-900 font-medium mt-0.5 truncate">{selectedApp.userEmail || selectedApp.userId || '—'}</dd>
               </div>
               <div>
                 <dt className="text-slate-400">Market & type</dt>

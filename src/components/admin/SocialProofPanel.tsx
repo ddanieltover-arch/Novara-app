@@ -52,7 +52,7 @@ interface AdminPreviewData {
 }
 
 export const SocialProofPanel: React.FC = () => {
-  const { token } = useCustomerAuth();
+  const { apiClient, user } = useCustomerAuth();
   const [data, setData] = useState<AdminPreviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,25 +61,22 @@ export const SocialProofPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch('/api/v1/admin/social-proof/preview', { headers });
-      const json = await res.json();
-      if (!res.ok || !json?.success) {
-        setError(json?.message || 'Unable to load public notice settings.');
+      const json = await apiClient.getAdminSocialProofPreview();
+      if (!json?.success || !json?.data) {
+        setError((json as any)?.message || 'Unable to load public notice settings.');
         return;
       }
       setData(json.data as AdminPreviewData);
-    } catch {
-      setError('Could not reach the preview endpoint.');
+    } catch (err: any) {
+      setError(err?.message || 'Could not reach the preview endpoint.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [apiClient]);
 
   useEffect(() => {
     void loadPreview();
-  }, [loadPreview]);
+  }, [loadPreview, user?.id]);
 
   if (loading && !data) {
     return (
@@ -91,12 +88,21 @@ export const SocialProofPanel: React.FC = () => {
 
   if (error || !data) {
     return (
-      <div className="bg-white rounded-2xl border border-rose-200 p-6 flex items-start gap-3 text-sm text-rose-900">
-        <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-semibold">Unable to load Public Notices</p>
-          <p className="text-rose-700 mt-1">{error || 'No data returned.'}</p>
+      <div className="bg-white rounded-2xl border border-rose-200 p-6 space-y-3 text-sm text-rose-900">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Unable to load Public Notices</p>
+            <p className="text-rose-700 mt-1">{error || 'No data returned.'}</p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void loadPreview()}
+          className="px-3.5 py-1.5 text-xs font-medium bg-emerald-900 hover:bg-emerald-950 text-white rounded-lg cursor-pointer"
+        >
+          Try again
+        </button>
       </div>
     );
   }

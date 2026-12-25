@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCustomerAuth } from '../../context/CustomerAuthContext.tsx';
 import { subscribeSyncEvents } from '../../utils/liveSync.ts';
-import { AdminDestination } from './AdminSidebar.tsx';
+import { AdminDestination, canAccessAdminDestination } from './AdminSidebar.tsx';
 
 interface AdminOverviewProps {
   onNavigate: (dest: AdminDestination) => void;
@@ -97,7 +97,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
     );
   }
 
-  const { overview, financialOperations, security } = metrics;
+  const overview = metrics.overview || {};
+  const financialOperations = metrics.financialOperations || {};
+  const security = metrics.security || {};
+  const transfersByStatus = financialOperations.transfersByStatus || {};
+  const canOpen = (dest: AdminDestination) => canAccessAdminDestination(user?.role, dest);
+  const navigateIfAllowed = (dest: AdminDestination) => {
+    if (canOpen(dest)) onNavigate(dest);
+  };
   const totalAccounts =
     (overview.activeAccounts || 0) +
     (overview.pendingAccounts || 0) +
@@ -154,21 +161,22 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => onNavigate('customers')}
-          className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl transition-colors cursor-pointer"
+          onClick={() => navigateIfAllowed('customers')}
+          disabled={!canOpen('customers')}
+          className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 disabled:hover:border-slate-200/90 disabled:cursor-default rounded-xl transition-colors cursor-pointer"
         >
           <div className="text-xs font-medium text-slate-500">Customers</div>
           <div className="text-3xl font-semibold text-slate-950 tabular-nums mt-2 tracking-tight">
-            {overview.totalCustomers}
+            {overview.totalCustomers ?? 0}
           </div>
           <div className="text-xs text-slate-500 mt-2.5 tabular-nums">
-            {overview.individualCustomers} individual · {overview.businessCustomers} business
+            {overview.individualCustomers ?? 0} individual · {overview.businessCustomers ?? 0} business
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('accounts')}
+          onClick={() => navigateIfAllowed('accounts')}
           className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl transition-colors cursor-pointer"
         >
           <div className="text-xs font-medium text-slate-500">Accounts</div>
@@ -176,38 +184,39 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
             {totalAccounts}
           </div>
           <div className="text-xs mt-2.5 tabular-nums text-slate-500">
-            <span className="text-emerald-800">{overview.activeAccounts} active</span>
+            <span className="text-emerald-800">{overview.activeAccounts ?? 0} active</span>
             {' · '}
-            <span className={overview.restrictedAccounts > 0 ? 'text-amber-700' : ''}>
-              {overview.restrictedAccounts} restricted
+            <span className={(overview.restrictedAccounts ?? 0) > 0 ? 'text-amber-700' : ''}>
+              {overview.restrictedAccounts ?? 0} restricted
             </span>
             {' · '}
-            <span className={overview.suspendedAccounts > 0 ? 'text-rose-700' : ''}>
-              {overview.suspendedAccounts} suspended
+            <span className={(overview.suspendedAccounts ?? 0) > 0 ? 'text-rose-700' : ''}>
+              {overview.suspendedAccounts ?? 0} suspended
             </span>
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('transfers')}
+          onClick={() => navigateIfAllowed('transfers')}
           className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl transition-colors cursor-pointer"
         >
           <div className="text-xs font-medium text-slate-500">Transfers</div>
           <div className="text-3xl font-semibold text-slate-950 tabular-nums mt-2 tracking-tight">
-            {overview.totalTransfers}
+            {overview.totalTransfers ?? 0}
           </div>
           <div className="text-xs text-slate-500 mt-2.5 tabular-nums">
-            {financialOperations.transfersByStatus.COMPLETED} completed ·{' '}
-            {financialOperations.transfersByStatus.PROCESSING} processing ·{' '}
-            {financialOperations.transfersByStatus.FAILED} failed
+            {transfersByStatus.COMPLETED ?? 0} completed ·{' '}
+            {(transfersByStatus.PROCESSING ?? 0) + (transfersByStatus.INITIATED ?? 0)} processing ·{' '}
+            {(transfersByStatus.FAILED ?? 0) + (transfersByStatus.REJECTED ?? 0)} failed
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('ledger')}
-          className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl transition-colors cursor-pointer"
+          onClick={() => navigateIfAllowed('ledger')}
+          disabled={!canOpen('ledger')}
+          className="text-left p-5 bg-white border border-slate-200/90 hover:border-slate-300 disabled:hover:border-slate-200/90 disabled:cursor-default rounded-xl transition-colors cursor-pointer"
         >
           <div className="text-xs font-medium text-slate-500">Trial balance</div>
           <div className="flex items-center gap-2 mt-2.5">
@@ -247,14 +256,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
               Each currency ledger is reconciled independently without cross-currency conversion.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('ledger')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline self-start sm:self-auto cursor-pointer"
-          >
-            <span>Open general ledger</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
+          {canOpen('ledger') && (
+            <button
+              type="button"
+              onClick={() => onNavigate('ledger')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline self-start sm:self-auto cursor-pointer"
+            >
+              <span>Open general ledger</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-100">
@@ -331,14 +342,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-950">Compliance review queue</h2>
-              <button
-                type="button"
-                onClick={() => onNavigate('compliance')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline cursor-pointer"
-              >
-                <span>Review queue</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
+              {canOpen('compliance') && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('compliance')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline cursor-pointer"
+                >
+                  <span>Review queue</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
               Submitted and under-review onboarding dossiers waiting for verification decisions.
@@ -348,10 +361,10 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
             <span className="text-xs text-slate-500">Pending decisions</span>
             <span
               className={`text-2xl font-semibold font-mono tabular-nums ${
-                overview.pendingApplications > 0 ? 'text-amber-700' : 'text-slate-950'
+                (overview.pendingApplications ?? 0) > 0 ? 'text-amber-700' : 'text-slate-950'
               }`}
             >
-              {overview.pendingApplications}
+              {overview.pendingApplications ?? 0}
             </span>
           </div>
         </div>
@@ -360,14 +373,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-950">Active sessions</h2>
-              <button
-                type="button"
-                onClick={() => onNavigate('security')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline cursor-pointer"
-              >
-                <span>Security events</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
+              {canOpen('security') && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('security')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline cursor-pointer"
+                >
+                  <span>Security events</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
               Unrevoked, non-expired authenticated sessions across customer and staff portals.
@@ -376,7 +391,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           <div className="flex items-baseline justify-between pt-4 border-t border-slate-100">
             <span className="text-xs text-slate-500">Currently active</span>
             <span className="text-2xl font-semibold font-mono tabular-nums text-emerald-900">
-              {security.activeSessions}
+              {security.activeSessions ?? 0}
             </span>
           </div>
         </div>

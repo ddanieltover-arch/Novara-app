@@ -30,11 +30,17 @@ export const LedgerMonitoring: React.FC = () => {
       ]);
 
       if (tbRes.success && tbRes.data) setTrialBalance(tbRes.data);
+      else setTrialBalance(null);
       if (accRes.success && accRes.data) setLedgerAccounts(accRes.data);
       if (jeRes.success && jeRes.data) setJournalEntries(jeRes.data);
 
-      if (!tbRes.success) {
-        setError((tbRes as any).error?.message || 'Unable to load trial balance.');
+      const failures = [
+        !tbRes.success ? ((tbRes as any).message || (tbRes as any).error?.message || 'Unable to load trial balance.') : null,
+        !accRes.success ? ((accRes as any).message || (accRes as any).error?.message || 'Unable to load ledger accounts.') : null,
+        !jeRes.success ? ((jeRes as any).message || (jeRes as any).error?.message || 'Unable to load journal entries.') : null,
+      ].filter(Boolean);
+      if (failures.length > 0) {
+        setError(failures[0] as string);
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to reach the ledger service.');
@@ -134,8 +140,15 @@ export const LedgerMonitoring: React.FC = () => {
       </div>
 
       {error && (
-        <div className="px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
-          {error}
+        <div className="px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => fetchLedgerData()}
+            className="font-semibold text-rose-900 hover:underline whitespace-nowrap cursor-pointer"
+          >
+            Try again
+          </button>
         </div>
       )}
 
@@ -144,7 +157,19 @@ export const LedgerMonitoring: React.FC = () => {
           <RefreshCw className="w-5 h-5 animate-spin text-emerald-800" />
           <span>Calculating double-entry totals…</span>
         </div>
-      ) : activeTab === 'trial_balance' && trialBalance ? (
+      ) : activeTab === 'trial_balance' ? (
+        !trialBalance ? (
+          <div className="p-12 bg-white border border-slate-200/90 rounded-2xl text-center text-xs text-slate-500 space-y-2">
+            <p>Trial balance data is unavailable for {selectedCurrency}.</p>
+            <button
+              type="button"
+              onClick={() => fetchLedgerData()}
+              className="font-semibold text-emerald-900 hover:underline cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-5 bg-white border border-slate-200/90 rounded-xl">
@@ -206,6 +231,7 @@ export const LedgerMonitoring: React.FC = () => {
             </div>
           </div>
         </div>
+        )
       ) : activeTab === 'ledger_accounts' ? (
         <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
@@ -271,11 +297,23 @@ export const LedgerMonitoring: React.FC = () => {
                       <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
                         {je.source || 'SYSTEM'}
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-emerald-800">
+                      <td
+                        className={`py-3.5 px-4 font-medium ${
+                          je.status === 'REVERSED' || je.status === 'VOIDED'
+                            ? 'text-rose-700'
+                            : je.status === 'PENDING'
+                              ? 'text-amber-700'
+                              : 'text-emerald-800'
+                        }`}
+                      >
                         {je.status || 'POSTED'}
                       </td>
                       <td className="py-3.5 px-5 text-right text-slate-500 tabular-nums whitespace-nowrap">
-                        {new Date(je.postedAt || je.createdAt).toLocaleString()}
+                        {(() => {
+                          const raw = je.postedAt || je.createdAt;
+                          const d = raw ? new Date(raw) : null;
+                          return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : '—';
+                        })()}
                       </td>
                     </tr>
                   ))}

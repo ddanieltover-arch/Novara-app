@@ -4,7 +4,7 @@
  * Emits cross-portal sync events so the customer dashboard updates immediately.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search,
   RefreshCw,
@@ -84,6 +84,15 @@ export const AccountManagement: React.FC = () => {
   const [adjustReason, setAdjustReason] = useState('');
   const [isSubmittingAdjust, setIsSubmittingAdjust] = useState(false);
   const [adjustFeedback, setAdjustFeedback] = useState<{ success?: string; error?: string } | null>(null);
+  const actionCloseTimerRef = useRef<number | null>(null);
+  const adjustCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (actionCloseTimerRef.current) window.clearTimeout(actionCloseTimerRef.current);
+      if (adjustCloseTimerRef.current) window.clearTimeout(adjustCloseTimerRef.current);
+    };
+  }, []);
 
   const canMutateLifecycle =
     user?.role === 'SUPER_ADMIN' ||
@@ -181,7 +190,8 @@ export const AccountManagement: React.FC = () => {
           summary: `Account ${account.accountNumber} is now ${STATUS_LABEL[nextStatus] || nextStatus}.`,
         });
         await fetchAccounts(true);
-        setTimeout(() => setActiveActionModal(null), 900);
+        if (actionCloseTimerRef.current) window.clearTimeout(actionCloseTimerRef.current);
+        actionCloseTimerRef.current = window.setTimeout(() => setActiveActionModal(null), 900);
       } else {
         setActionFeedback({ error: (res as any).error?.message || 'Unable to update account status.' });
       }
@@ -230,7 +240,8 @@ export const AccountManagement: React.FC = () => {
           summary: `Account ${adjustAccount.accountNumber} ${verb} ${sign}${adjustAccount.currency} ${cleanAmount}.`,
         });
         await fetchAccounts(true);
-        setTimeout(() => setAdjustAccount(null), 950);
+        if (adjustCloseTimerRef.current) window.clearTimeout(adjustCloseTimerRef.current);
+        adjustCloseTimerRef.current = window.setTimeout(() => setAdjustAccount(null), 950);
       } else {
         setAdjustFeedback({ error: (res as any).error?.message || 'Balance adjustment was declined.' });
       }
@@ -245,9 +256,9 @@ export const AccountManagement: React.FC = () => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
-      a.accountNumber.toLowerCase().includes(q) ||
-      a.customerId.toLowerCase().includes(q) ||
-      a.id.toLowerCase().includes(q)
+      (a.accountNumber || '').toLowerCase().includes(q) ||
+      (a.customerId || '').toLowerCase().includes(q) ||
+      (a.id || '').toLowerCase().includes(q)
     );
   });
 
@@ -373,7 +384,7 @@ export const AccountManagement: React.FC = () => {
 
                     <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-950">
                       {currencySymbol(acc.currency)}
-                      {acc.balance.netBalance}
+                      {acc.balance?.netBalance ?? '0.00'}
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -384,7 +395,10 @@ export const AccountManagement: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-4 text-slate-500 tabular-nums whitespace-nowrap">
-                      {new Date(acc.createdAt).toLocaleDateString()}
+                      {(() => {
+                        const d = acc.createdAt ? new Date(acc.createdAt) : null;
+                        return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString() : '—';
+                      })()}
                     </td>
 
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -497,7 +511,7 @@ export const AccountManagement: React.FC = () => {
                 <h2 className="font-display text-xl text-slate-950 tracking-tight">Adjust balance</h2>
                 <p className="text-xs text-slate-500 mt-0.5 font-mono">
                   {adjustAccount.accountNumber} · Current {currencySymbol(adjustAccount.currency)}
-                  {adjustAccount.balance.netBalance}
+                  {adjustAccount.balance?.netBalance ?? '0.00'}
                 </p>
               </div>
               <button
@@ -626,7 +640,7 @@ export const AccountManagement: React.FC = () => {
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5 font-mono">
                   {activeActionModal.account.accountNumber} · {activeActionModal.account.currency}{' '}
-                  {activeActionModal.account.balance.netBalance}
+                  {activeActionModal.account.balance?.netBalance ?? '0.00'}
                 </p>
               </div>
               <button

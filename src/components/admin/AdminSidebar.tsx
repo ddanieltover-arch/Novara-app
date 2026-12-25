@@ -67,7 +67,7 @@ const ALL_STAFF_ROLES = [
   'READ_ONLY_AUDITOR',
 ];
 
-const NAV_ITEMS: NavItemConfig[] = [
+export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     id: 'overview',
     label: 'Overview',
@@ -168,6 +168,12 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+export function canAccessAdminDestination(role: string | undefined, dest: AdminDestination): boolean {
+  if (!role) return false;
+  const item = ADMIN_NAV_ITEMS.find((entry) => entry.id === dest);
+  return item ? item.roles.includes(role) : false;
+}
+
 const SECTIONS: Array<NavItemConfig['section']> = ['Operations', 'Risk & Controls', 'Insights'];
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
@@ -186,7 +192,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     >
       <div className="flex-1 py-4 px-2.5 overflow-y-auto space-y-5">
         {SECTIONS.map((section) => {
-          const items = NAV_ITEMS.filter((item) => item.section === section);
+          const items = ADMIN_NAV_ITEMS.filter((item) => item.section === section);
           return (
             <div key={section} className="space-y-0.5">
               {!collapsed && (

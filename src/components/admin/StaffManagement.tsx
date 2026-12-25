@@ -91,7 +91,16 @@ export const StaffManagement: React.FC = () => {
             <span>Loading staff directory…</span>
           </div>
         ) : error ? (
-          <div className="p-8 text-center text-xs text-rose-700">{error}</div>
+          <div className="p-8 text-center text-xs text-rose-700 space-y-2">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={fetchStaff}
+              className="font-semibold text-emerald-900 hover:underline cursor-pointer"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -114,12 +123,25 @@ export const StaffManagement: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 font-medium text-slate-800 whitespace-nowrap">{s.role}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-600">{s.market}</td>
-                    <td className="py-3.5 px-4 font-medium text-emerald-800">{s.status}</td>
+                    <td
+                      className={`py-3.5 px-4 font-medium ${
+                        s.status === 'ACTIVE'
+                          ? 'text-emerald-800'
+                          : s.status === 'SUSPENDED' || s.status === 'DEACTIVATED'
+                            ? 'text-rose-700'
+                            : 'text-amber-700'
+                      }`}
+                    >
+                      {s.status}
+                    </td>
                     <td className="py-3.5 px-4 text-slate-500 text-[11px] max-w-sm">
                       {s.permissions?.length ? s.permissions.join(', ') : '—'}
                     </td>
                     <td className="py-3.5 px-5 text-right text-slate-500 tabular-nums whitespace-nowrap">
-                      {new Date(s.createdAt).toLocaleDateString()}
+                      {(() => {
+                        const d = s.createdAt ? new Date(s.createdAt) : null;
+                        return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString() : '—';
+                      })()}
                     </td>
                   </tr>
                 ))}

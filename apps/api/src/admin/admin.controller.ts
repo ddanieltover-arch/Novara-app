@@ -56,6 +56,15 @@ export class AdminController {
         meta: { timestamp: new Date().toISOString() },
       });
     } catch (err) {
+      if (err instanceof AdminCustomerError) {
+        res.status(err.statusCode).json({
+          success: false,
+          statusCode: err.statusCode,
+          message: err.message,
+          error: err.code,
+        });
+        return;
+      }
       next(err);
     }
   };

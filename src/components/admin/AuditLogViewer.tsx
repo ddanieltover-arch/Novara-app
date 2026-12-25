@@ -22,29 +22,36 @@ export const AuditLogViewer: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('ALL');
 
-  const fetchLogs = useCallback(async (silent = false) => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const fetchLogs = useCallback(async (silent = false, searchOverride?: string) => {
     if (!silent) setIsLoading(true);
     setError(null);
+    const activeSearch = searchOverride !== undefined ? searchOverride.trim() : appliedSearch;
     try {
       const res = await apiClient.getAdminAuditLogs({
         source: sourceFilter !== 'ALL' ? sourceFilter : undefined,
-        action: search.trim() || undefined,
+        action: activeSearch || undefined,
         limit: 100,
       });
 
       if (res.success && res.data) {
         setLogs(res.data);
       } else {
-        setError((res as any).error?.message || 'Unable to load audit records.');
+        setError((res as any).message || (res as any).error?.message || 'Unable to load audit records.');
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to reach the audit log service.');
     } finally {
       if (!silent) setIsLoading(false);
     }
-  }, [apiClient, sourceFilter, search]);
+  }, [apiClient, sourceFilter, appliedSearch]);
 
   useEffect(() => {
     fetchLogs();
@@ -87,7 +94,12 @@ export const AuditLogViewer: React.FC = () => {
             placeholder="Search action (e.g. RESTRICT, CREDIT, LOGIN)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && fetchLogs()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setAppliedSearch(search.trim());
+                void fetchLogs(false, search);
+              }
+            }}
             className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-800"
           />
         </div>
@@ -108,7 +120,10 @@ export const AuditLogViewer: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => fetchLogs()}
+            onClick={() => {
+              setAppliedSearch(search.trim());
+              void fetchLogs(false, search);
+            }}
             className="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-950 text-white rounded-lg text-xs font-medium cursor-pointer"
           >
             Apply
@@ -169,7 +184,10 @@ export const AuditLogViewer: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-5 text-right text-slate-500 font-mono text-[11px] tabular-nums whitespace-nowrap">
-                      {new Date(log.timestamp).toLocaleString()}
+                      {(() => {
+                        const d = log.timestamp ? new Date(log.timestamp) : null;
+                        return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : '—';
+                      })()}
                     </td>
                   </tr>
                 ))}

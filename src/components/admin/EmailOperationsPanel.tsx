@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Mail, RefreshCw, AlertCircle, ShieldCheck, Send } from 'lucide-react';
+import { Mail, RefreshCw, AlertCircle, ShieldCheck, Send, CheckCircle2 } from 'lucide-react';
 import { useCustomerAuth } from '../../context/CustomerAuthContext.tsx';
 
 interface EmailLogItem {
@@ -43,11 +43,12 @@ interface EmailOverviewPayload {
 }
 
 export const EmailOperationsPanel: React.FC = () => {
-  const { token, user } = useCustomerAuth();
+  const { apiClient, user } = useCustomerAuth();
   const [data, setData] = useState<EmailOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const canResend = Boolean(
     user?.role && ['SUPER_ADMIN', 'SUPPORT', 'FINANCE_OPERATOR'].includes(user.role),
@@ -57,33 +58,42 @@ export const EmailOperationsPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch('/api/v1/admin/emails/logs', { headers });
-      const json = await res.json();
-      if (!res.ok || !json?.success) {
-        setError(json?.message || 'Unable to load email logs.');
+      const json = await apiClient.getAdminEmailLogs();
+      if (!json?.success || !json?.data) {
+        setError((json as any)?.message || 'Unable to load email logs.');
         return;
       }
       setData(json.data as EmailOverviewPayload);
-    } catch {
-      setError('Could not reach the email log endpoint.');
+    } catch (err: any) {
+      setError(err?.message || 'Could not reach the email log endpoint.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [apiClient]);
 
   useEffect(() => {
     void loadLogs();
-  }, [loadLogs]);
+  }, [loadLogs, user?.id]);
 
   const handleResend = async (logId: string) => {
     setResendingId(logId);
+    setNotice(null);
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      await fetch(`/api/v1/admin/emails/${logId}/resend`, { method: 'POST', headers });
-      await loadLogs();
+      const json = await apiClient.resendAdminEmail(logId);
+      if (json?.success) {
+        setNotice({ type: 'success', message: 'Email resend queued successfully.' });
+        await loadLogs();
+      } else {
+        setNotice({
+          type: 'error',
+          message: (json as any)?.message || 'Unable to resend email.',
+        });
+      }
+    } catch (err: any) {
+      setNotice({
+        type: 'error',
+        message: err?.message || 'Failed to resend email.',
+      });
     } finally {
       setResendingId(null);
     }
@@ -99,12 +109,21 @@ export const EmailOperationsPanel: React.FC = () => {
 
   if (error || !data) {
     return (
-      <div className="bg-white rounded-2xl border border-rose-200 p-6 flex items-start gap-3 text-sm text-rose-900">
-        <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-semibold">Unable to load Email Log</p>
-          <p className="text-rose-700 mt-1">{error || 'No data returned.'}</p>
+      <div className="bg-white rounded-2xl border border-rose-200 p-6 space-y-3 text-sm text-rose-900">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Unable to load Email Log</p>
+            <p className="text-rose-700 mt-1">{error || 'No data returned.'}</p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void loadLogs()}
+          className="px-3.5 py-1.5 text-xs font-medium bg-emerald-900 hover:bg-emerald-950 text-white rounded-lg cursor-pointer"
+        >
+          Try again
+        </button>
       </div>
     );
   }
@@ -129,6 +148,23 @@ export const EmailOperationsPanel: React.FC = () => {
           Refresh
         </button>
       </div>
+
+      {notice && (
+        <div
+          className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          {notice.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          )}
+          <span>{notice.message}</span>
+        </div>
+      )}
 
       {/* Readiness summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
