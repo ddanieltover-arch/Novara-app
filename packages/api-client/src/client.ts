@@ -550,6 +550,31 @@ export class NovaraApiClient {
     return this.request<any>(`/api/v1/admin/customers/${id}`, { method: 'GET' });
   }
 
+  public async updateAdminCustomer(
+    id: string,
+    input: {
+      email?: string;
+      role?: 'INDIVIDUAL' | 'BUSINESS';
+      market?: 'US' | 'BR' | 'CM';
+      status?: 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'DEACTIVATED';
+      isEmailVerified?: boolean;
+    },
+  ): Promise<ApiResponse<any>> {
+    return this.request<any>(`/api/v1/admin/customers/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  public async deleteAdminCustomer(
+    id: string,
+  ): Promise<ApiResponse<{ deleted: boolean; id: string; email: string; accountsDeleted: number }>> {
+    return this.request<{ deleted: boolean; id: string; email: string; accountsDeleted: number }>(
+      `/api/v1/admin/customers/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    );
+  }
+
   public async getAdminStaff(): Promise<ApiResponse<any[]>> {
     return this.request<any[]>('/api/v1/admin/staff', { method: 'GET' });
   }

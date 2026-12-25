@@ -278,6 +278,8 @@ export class AuthStoreService {
         .update({
           where: { id },
           data: {
+            email: updated.email,
+            market: updated.market,
             passwordHash: updated.passwordHash,
             status: updated.status as any,
             role: updated.role as any,
@@ -291,6 +293,69 @@ export class AuthStoreService {
     }
 
     return updated;
+  }
+
+  public async updateUserAsync(id: string, updates: Partial<DbUserRecord>): Promise<DbUserRecord> {
+    const existing = this.users.get(id);
+    if (!existing) {
+      throw new Error(`User with ID ${id} not found`);
+    }
+    const updated: DbUserRecord = {
+      ...existing,
+      ...updates,
+      updatedAt: new Date(),
+    };
+
+    if (this.db.connectionState) {
+      const dbUser = await this.db.prisma.user.update({
+        where: { id },
+        data: {
+          email: updated.email,
+          market: updated.market,
+          passwordHash: updated.passwordHash,
+          status: updated.status as any,
+          role: updated.role as any,
+          failedLoginAttempts: updated.failedLoginAttempts,
+          lockedUntil: updated.lockedUntil,
+          lastLoginAt: updated.lastLoginAt,
+          isEmailVerified: updated.isEmailVerified,
+        },
+      });
+      updated.updatedAt = dbUser.updatedAt;
+    }
+
+    this.users.set(id, updated);
+    return updated;
+  }
+
+  public deleteUserFromCache(id: string): void {
+    this.users.delete(id);
+
+    for (const [sid, session] of this.sessions.entries()) {
+      if (session.userId === id) {
+        this.sessions.delete(sid);
+      }
+    }
+    for (const [tid, token] of this.emailTokens.entries()) {
+      if (token.userId === id) {
+        this.emailTokens.delete(tid);
+      }
+    }
+    for (const [tid, token] of this.passwordResetTokens.entries()) {
+      if (token.userId === id) {
+        this.passwordResetTokens.delete(tid);
+      }
+    }
+    for (const [mid, mfa] of this.userMfas.entries()) {
+      if (mfa.userId === id) {
+        this.userMfas.delete(mid);
+        for (const [rcId, rc] of this.mfaRecoveryCodes.entries()) {
+          if (rc.userMfaId === mid) {
+            this.mfaRecoveryCodes.delete(rcId);
+          }
+        }
+      }
+    }
   }
 
   // --- Sessions & Token Lifecycle ---

@@ -295,6 +295,20 @@ export function createApiApp(options: { isStandalone?: boolean } = {}): { app: E
     requireRoles('SUPER_ADMIN', 'COMPLIANCE_OFFICER', 'SUPPORT', 'READ_ONLY_AUDITOR'),
     adminController.getCustomerById,
   );
+  adminRouter.patch(
+    '/customers/:id',
+    authenticate,
+    readOnlyAuditorGuard,
+    requireRoles('SUPER_ADMIN', 'COMPLIANCE_OFFICER'),
+    adminController.updateCustomer,
+  );
+  adminRouter.delete(
+    '/customers/:id',
+    authenticate,
+    readOnlyAuditorGuard,
+    requireRoles('SUPER_ADMIN'),
+    adminController.deleteCustomer,
+  );
   adminRouter.get(
     '/staff',
     authenticate,

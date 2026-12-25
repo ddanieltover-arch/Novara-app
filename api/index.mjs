@@ -3036,6 +3036,8 @@ var AuthStoreService = class _AuthStoreService {
       this.db.prisma.user.update({
         where: { id },
         data: {
+          email: updated.email,
+          market: updated.market,
           passwordHash: updated.passwordHash,
           status: updated.status,
           role: updated.role,
@@ -3048,6 +3050,64 @@ var AuthStoreService = class _AuthStoreService {
       });
     }
     return updated;
+  }
+  async updateUserAsync(id, updates) {
+    const existing = this.users.get(id);
+    if (!existing) {
+      throw new Error(`User with ID ${id} not found`);
+    }
+    const updated = {
+      ...existing,
+      ...updates,
+      updatedAt: /* @__PURE__ */ new Date()
+    };
+    if (this.db.connectionState) {
+      const dbUser = await this.db.prisma.user.update({
+        where: { id },
+        data: {
+          email: updated.email,
+          market: updated.market,
+          passwordHash: updated.passwordHash,
+          status: updated.status,
+          role: updated.role,
+          failedLoginAttempts: updated.failedLoginAttempts,
+          lockedUntil: updated.lockedUntil,
+          lastLoginAt: updated.lastLoginAt,
+          isEmailVerified: updated.isEmailVerified
+        }
+      });
+      updated.updatedAt = dbUser.updatedAt;
+    }
+    this.users.set(id, updated);
+    return updated;
+  }
+  deleteUserFromCache(id) {
+    this.users.delete(id);
+    for (const [sid, session] of this.sessions.entries()) {
+      if (session.userId === id) {
+        this.sessions.delete(sid);
+      }
+    }
+    for (const [tid, token] of this.emailTokens.entries()) {
+      if (token.userId === id) {
+        this.emailTokens.delete(tid);
+      }
+    }
+    for (const [tid, token] of this.passwordResetTokens.entries()) {
+      if (token.userId === id) {
+        this.passwordResetTokens.delete(tid);
+      }
+    }
+    for (const [mid, mfa] of this.userMfas.entries()) {
+      if (mfa.userId === id) {
+        this.userMfas.delete(mid);
+        for (const [rcId, rc] of this.mfaRecoveryCodes.entries()) {
+          if (rc.userMfaId === mid) {
+            this.mfaRecoveryCodes.delete(rcId);
+          }
+        }
+      }
+    }
   }
   // --- Sessions & Token Lifecycle ---
   createSession(session) {
@@ -3924,6 +3984,33 @@ var OnboardingStoreService = class {
     const all = Array.from(this.eligibilityAssessments.values()).filter((e) => e.applicationId === applicationId);
     if (all.length === 0) return null;
     return all.sort((a, b) => b.assessedAt.getTime() - a.assessedAt.getTime())[0];
+  }
+  deleteApplicationsForUser(userId) {
+    const appIds = /* @__PURE__ */ new Set();
+    for (const [id, app] of this.applications.entries()) {
+      if (app.userId === userId) {
+        appIds.add(id);
+        this.applications.delete(id);
+      }
+    }
+    if (appIds.size === 0) return;
+    for (const [id, step] of this.steps.entries()) {
+      if (appIds.has(step.applicationId)) this.steps.delete(id);
+    }
+    for (let i = this.statusHistories.length - 1; i >= 0; i--) {
+      if (appIds.has(this.statusHistories[i].applicationId)) {
+        this.statusHistories.splice(i, 1);
+      }
+    }
+    for (const [id, req] of this.requirements.entries()) {
+      if (appIds.has(req.applicationId)) this.requirements.delete(id);
+    }
+    for (const [id, elg] of this.eligibilityAssessments.entries()) {
+      if (appIds.has(elg.applicationId)) this.eligibilityAssessments.delete(id);
+    }
+    for (const [id, doc] of this.simulatedDocuments.entries()) {
+      if (appIds.has(doc.applicationId)) this.simulatedDocuments.delete(id);
+    }
   }
   clearForTesting() {
     this.applications.clear();
@@ -5222,6 +5309,27 @@ var InMemoryCustomerAccountRepository = class {
       events = events.filter((e) => e.accountId === accountId);
     }
     return events.slice(-limit).reverse().map((e) => ({ ...e }));
+  }
+  deleteByCustomerId(customerId) {
+    const accountIds = /* @__PURE__ */ new Set();
+    for (const [id, acc] of this.accounts.entries()) {
+      if (acc.customerId === customerId) {
+        accountIds.add(id);
+        this.accounts.delete(id);
+      }
+    }
+    if (accountIds.size === 0) return 0;
+    for (let i = this.statusHistory.length - 1; i >= 0; i--) {
+      if (accountIds.has(this.statusHistory[i].accountId)) {
+        this.statusHistory.splice(i, 1);
+      }
+    }
+    for (let i = this.auditEvents.length - 1; i >= 0; i--) {
+      if (accountIds.has(this.auditEvents[i].accountId)) {
+        this.auditEvents.splice(i, 1);
+      }
+    }
+    return accountIds.size;
   }
   clearForTesting() {
     this.accounts.clear();
@@ -9765,7 +9873,25 @@ var RbacDemoController = class {
 };
 
 // apps/api/src/admin/admin.service.ts
+import crypto15 from "node:crypto";
 import Decimal9 from "decimal.js";
+var AdminCustomerError = class extends Error {
+  constructor(statusCode, message, code = "ADMIN_CUSTOMER_ERROR") {
+    super(message);
+    this.name = "AdminCustomerError";
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+};
+var ALLOWED_CUSTOMER_ROLES = /* @__PURE__ */ new Set(["INDIVIDUAL", "BUSINESS"]);
+var ALLOWED_CUSTOMER_MARKETS = /* @__PURE__ */ new Set(["US", "BR", "CM"]);
+var ALLOWED_CUSTOMER_STATUSES = /* @__PURE__ */ new Set([
+  "ACTIVE",
+  "PENDING_VERIFICATION",
+  "SUSPENDED",
+  "DEACTIVATED"
+]);
+var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var AdminService = class {
   /**
    * Get consolidated executive overview metrics
@@ -9950,6 +10076,362 @@ var AdminService = class {
       accounts: enrichedAccounts,
       onboarding: app ? { ...app, history: appHistory } : null,
       recentTransfers: transfers.slice(0, 10)
+    };
+  }
+  /**
+   * Update a customer's profile fields (email, type, market, status, verification state).
+   * Strictly limited to INDIVIDUAL/BUSINESS customer records; blocks staff/self edits and role escalation.
+   */
+  async updateCustomer(customerId, updates, actorId) {
+    await authStore.getAllUsers();
+    const existing = authStore.findUserById(customerId);
+    if (!existing) {
+      throw new AdminCustomerError(404, `Customer '${customerId}' was not found.`, "CUSTOMER_NOT_FOUND");
+    }
+    if (customerId === actorId) {
+      throw new AdminCustomerError(
+        403,
+        "You cannot modify your own account from the customer directory.",
+        "SELF_EDIT_FORBIDDEN"
+      );
+    }
+    if (!ALLOWED_CUSTOMER_ROLES.has(existing.role)) {
+      throw new AdminCustomerError(
+        403,
+        "Staff accounts cannot be edited through the customer directory.",
+        "STAFF_EDIT_FORBIDDEN"
+      );
+    }
+    const sanitized = {};
+    const changedFields = {};
+    if (updates.email !== void 0) {
+      if (typeof updates.email !== "string") {
+        throw new AdminCustomerError(400, "Email must be a valid string.", "VALIDATION_ERROR");
+      }
+      const normalizedEmail = updates.email.trim().toLowerCase();
+      if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+        throw new AdminCustomerError(400, "Please enter a valid email address.", "VALIDATION_ERROR");
+      }
+      if (normalizedEmail !== existing.email.toLowerCase()) {
+        const conflict = await authStore.findUserByEmailAsync(normalizedEmail);
+        if (conflict && conflict.id !== customerId) {
+          throw new AdminCustomerError(
+            409,
+            `Another account is already registered with '${normalizedEmail}'.`,
+            "EMAIL_ALREADY_EXISTS"
+          );
+        }
+        changedFields.email = { from: existing.email, to: normalizedEmail };
+        sanitized.email = normalizedEmail;
+      }
+    }
+    if (updates.role !== void 0) {
+      if (typeof updates.role !== "string" || !ALLOWED_CUSTOMER_ROLES.has(updates.role)) {
+        throw new AdminCustomerError(
+          400,
+          "Customer type must be INDIVIDUAL or BUSINESS.",
+          "VALIDATION_ERROR"
+        );
+      }
+      if (updates.role !== existing.role) {
+        changedFields.role = { from: existing.role, to: updates.role };
+        sanitized.role = updates.role;
+      }
+    }
+    if (updates.market !== void 0) {
+      const market = typeof updates.market === "string" ? updates.market.trim().toUpperCase() : "";
+      if (!ALLOWED_CUSTOMER_MARKETS.has(market)) {
+        throw new AdminCustomerError(400, "Market must be US, BR, or CM.", "VALIDATION_ERROR");
+      }
+      if (market !== existing.market) {
+        changedFields.market = { from: existing.market, to: market };
+        sanitized.market = market;
+      }
+    }
+    if (updates.status !== void 0) {
+      const status = typeof updates.status === "string" ? updates.status.trim().toUpperCase() : "";
+      if (!ALLOWED_CUSTOMER_STATUSES.has(status)) {
+        throw new AdminCustomerError(
+          400,
+          "Status must be ACTIVE, PENDING_VERIFICATION, SUSPENDED, or DEACTIVATED.",
+          "VALIDATION_ERROR"
+        );
+      }
+      if (status !== existing.status) {
+        changedFields.status = { from: existing.status, to: status };
+        sanitized.status = status;
+      }
+    }
+    if (updates.isEmailVerified !== void 0) {
+      if (typeof updates.isEmailVerified !== "boolean") {
+        throw new AdminCustomerError(
+          400,
+          "Email verification flag must be a boolean.",
+          "VALIDATION_ERROR"
+        );
+      }
+      if (updates.isEmailVerified !== existing.isEmailVerified) {
+        changedFields.isEmailVerified = {
+          from: existing.isEmailVerified,
+          to: updates.isEmailVerified
+        };
+        sanitized.isEmailVerified = updates.isEmailVerified;
+      }
+    }
+    if (Object.keys(sanitized).length === 0) {
+      throw new AdminCustomerError(400, "No changes were provided.", "NO_CHANGES");
+    }
+    let updated;
+    try {
+      updated = await authStore.updateUserAsync(customerId, sanitized);
+    } catch (err) {
+      if (err?.code === "P2002") {
+        throw new AdminCustomerError(
+          409,
+          "That email address is already in use by another account.",
+          "EMAIL_ALREADY_EXISTS"
+        );
+      }
+      throw err;
+    }
+    if (sanitized.status === "SUSPENDED" || sanitized.status === "DEACTIVATED") {
+      authStore.revokeAllUserSessions(customerId, "ADMIN_STATUS_CHANGE");
+    }
+    if (databaseService.connectionState) {
+      try {
+        const actorRecord = await databaseService.prisma.user.findUnique({
+          where: { id: actorId },
+          select: { id: true }
+        });
+        await databaseService.prisma.auditLog.create({
+          data: {
+            id: `aud-${crypto15.randomUUID()}`,
+            actorId: actorRecord ? actorId : null,
+            targetId: customerId,
+            action: "CUSTOMER_UPDATED",
+            resource: `Customer: ${customerId}`,
+            metadata: {
+              rawActorId: actorId,
+              changedFields
+            }
+          }
+        });
+      } catch {
+      }
+    }
+    const userAccounts = await customerAccountRepository.findByCustomerId(customerId);
+    const app = onboardingStore.findActiveApplicationByUserId(customerId);
+    const accountsSummary = [];
+    for (const acc of userAccounts) {
+      const bal = await ledgerProvisioningService.getDerivedBalance(acc.ledgerAccountId);
+      accountsSummary.push({
+        id: acc.id,
+        accountNumber: acc.accountNumber,
+        currency: acc.currency,
+        status: acc.status,
+        balance: bal.netBalance
+      });
+    }
+    return {
+      id: updated.id,
+      email: updated.email,
+      role: updated.role,
+      status: updated.status,
+      market: updated.market,
+      isEmailVerified: updated.isEmailVerified,
+      registeredAt: updated.createdAt ? new Date(updated.createdAt).toISOString() : (/* @__PURE__ */ new Date()).toISOString(),
+      accountsCount: userAccounts.length,
+      kycStatus: app?.status || "NOT_STARTED",
+      kycTier: app?.targetTier || void 0,
+      accounts: accountsSummary
+    };
+  }
+  /**
+   * Permanently delete a customer account and dependent records when no immutable
+   * financial ledger history (posted journal entry lines, transactions, or transfers) exists.
+   * Strictly limited to SUPER_ADMIN at the route layer.
+   */
+  async deleteCustomer(customerId, actorId) {
+    await authStore.getAllUsers();
+    const existing = authStore.findUserById(customerId);
+    if (!existing) {
+      throw new AdminCustomerError(404, `Customer '${customerId}' was not found.`, "CUSTOMER_NOT_FOUND");
+    }
+    if (customerId === actorId) {
+      throw new AdminCustomerError(
+        403,
+        "You cannot delete your own administrator account.",
+        "SELF_DELETE_FORBIDDEN"
+      );
+    }
+    if (!ALLOWED_CUSTOMER_ROLES.has(existing.role)) {
+      throw new AdminCustomerError(
+        403,
+        "Staff accounts cannot be deleted through the customer directory.",
+        "STAFF_DELETE_FORBIDDEN"
+      );
+    }
+    let accountsDeleted = 0;
+    if (databaseService.connectionState) {
+      const dbUser = await databaseService.prisma.user.findUnique({
+        where: { id: customerId },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          market: true,
+          accounts: {
+            select: {
+              id: true,
+              ledgerAccount: { select: { id: true } }
+            }
+          }
+        }
+      });
+      if (dbUser) {
+        const accountIds = dbUser.accounts.map((a) => a.id);
+        const ledgerAccountIds = dbUser.accounts.map((a) => a.ledgerAccount?.id).filter((id) => Boolean(id));
+        accountsDeleted = accountIds.length;
+        const [journalLineCount, txCount, transferCount] = await Promise.all([
+          ledgerAccountIds.length > 0 ? databaseService.prisma.journalEntryLine.count({
+            where: { ledgerAccountId: { in: ledgerAccountIds } }
+          }) : Promise.resolve(0),
+          accountIds.length > 0 ? databaseService.prisma.transaction.count({
+            where: { accountId: { in: accountIds } }
+          }) : Promise.resolve(0),
+          accountIds.length > 0 ? databaseService.prisma.transfer.count({
+            where: {
+              OR: [
+                { sourceAccountId: { in: accountIds } },
+                { destinationAccountId: { in: accountIds } }
+              ]
+            }
+          }) : Promise.resolve(0)
+        ]);
+        if (journalLineCount > 0 || txCount > 0 || transferCount > 0) {
+          throw new AdminCustomerError(
+            409,
+            "This customer has posted transactions or ledger history and cannot be permanently deleted. Deactivate their account instead to preserve the financial audit trail.",
+            "FINANCIAL_HISTORY_EXISTS"
+          );
+        }
+        await databaseService.prisma.$transaction(async (tx) => {
+          const customerTickets = await tx.supportTicket.findMany({
+            where: { customerId },
+            select: { id: true }
+          });
+          const ticketIds = customerTickets.map((t) => t.id);
+          await tx.supportMessage.deleteMany({
+            where: {
+              OR: [
+                { senderId: customerId },
+                ...ticketIds.length > 0 ? [{ ticketId: { in: ticketIds } }] : []
+              ]
+            }
+          });
+          await tx.supportTicketHistory.deleteMany({
+            where: {
+              OR: [
+                { actorId: customerId },
+                ...ticketIds.length > 0 ? [{ ticketId: { in: ticketIds } }] : []
+              ]
+            }
+          });
+          await tx.supportTicket.deleteMany({ where: { customerId } });
+          await tx.statementRecord.deleteMany({
+            where: {
+              OR: [
+                { customerId },
+                ...accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []
+              ]
+            }
+          });
+          await tx.accountRestriction.deleteMany({
+            where: {
+              OR: [
+                { appliedByUserId: customerId },
+                ...accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []
+              ]
+            }
+          });
+          await tx.accountClosure.deleteMany({
+            where: {
+              OR: [
+                { closedByUserId: customerId },
+                ...accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []
+              ]
+            }
+          });
+          if (accountIds.length > 0) {
+            await tx.accountStatusHistory.deleteMany({ where: { accountId: { in: accountIds } } });
+            await tx.accountAuditEvent.deleteMany({ where: { accountId: { in: accountIds } } });
+          }
+          if (ledgerAccountIds.length > 0) {
+            await tx.ledgerAccount.updateMany({
+              where: { parentAccountId: { in: ledgerAccountIds } },
+              data: { parentAccountId: null }
+            });
+            await tx.ledgerAccount.deleteMany({
+              where: { id: { in: ledgerAccountIds } }
+            });
+          }
+          if (accountIds.length > 0) {
+            await tx.account.deleteMany({ where: { id: { in: accountIds } } });
+          }
+          await tx.beneficiary.deleteMany({ where: { userId: customerId } });
+          await tx.verificationRecord.deleteMany({ where: { userId: customerId } });
+          await tx.complianceCheck.deleteMany({ where: { userId: customerId } });
+          await tx.individualProfile.deleteMany({ where: { userId: customerId } });
+          await tx.businessProfile.deleteMany({ where: { userId: customerId } });
+          await tx.adminRoleAssignment.deleteMany({ where: { userId: customerId } });
+          await tx.notification.deleteMany({ where: { userId: customerId } });
+          await tx.notificationOutbox.deleteMany({ where: { userId: customerId } });
+          const actorRecord = await tx.user.findUnique({
+            where: { id: actorId },
+            select: { id: true }
+          });
+          await tx.auditLog.create({
+            data: {
+              id: `aud-${crypto15.randomUUID()}`,
+              actorId: actorRecord ? actorId : null,
+              targetId: null,
+              action: "CUSTOMER_DELETED",
+              resource: `Customer: ${customerId}`,
+              metadata: {
+                rawActorId: actorId,
+                deletedEmail: dbUser.email,
+                deletedRole: dbUser.role,
+                deletedMarket: dbUser.market,
+                accountsDeleted: accountIds.length
+              }
+            }
+          });
+          await tx.user.delete({ where: { id: customerId } });
+        });
+      }
+    } else {
+      const transfers = await transferRepository.list({ customerId });
+      if (transfers.length > 0) {
+        throw new AdminCustomerError(
+          409,
+          "This customer has posted transactions or ledger history and cannot be permanently deleted. Deactivate their account instead to preserve the financial audit trail.",
+          "FINANCIAL_HISTORY_EXISTS"
+        );
+      }
+      if (customerAccountRepository.isEphemeral()) {
+        accountsDeleted = inMemoryCustomerAccountRepository.deleteByCustomerId(customerId);
+      }
+    }
+    if (customerAccountRepository.isEphemeral() && accountsDeleted === 0) {
+      inMemoryCustomerAccountRepository.deleteByCustomerId(customerId);
+    }
+    authStore.deleteUserFromCache(customerId);
+    onboardingStore.deleteApplicationsForUser(customerId);
+    return {
+      deleted: true,
+      id: customerId,
+      email: existing.email,
+      accountsDeleted
     };
   }
   /**
@@ -10205,6 +10687,61 @@ var AdminController = class {
         next(err);
       }
     };
+    this.updateCustomer = async (req, res, next) => {
+      try {
+        const { id } = req.params;
+        const body = req.body && typeof req.body === "object" ? req.body : {};
+        const updated = await this.service.updateCustomer(
+          id,
+          {
+            email: body.email,
+            role: body.role,
+            market: body.market,
+            status: body.status,
+            isEmailVerified: body.isEmailVerified
+          },
+          req.user.userId
+        );
+        res.status(200).json({
+          success: true,
+          data: updated,
+          meta: { timestamp: (/* @__PURE__ */ new Date()).toISOString() }
+        });
+      } catch (err) {
+        if (err instanceof AdminCustomerError) {
+          res.status(err.statusCode).json({
+            success: false,
+            statusCode: err.statusCode,
+            message: err.message,
+            error: err.code
+          });
+          return;
+        }
+        next(err);
+      }
+    };
+    this.deleteCustomer = async (req, res, next) => {
+      try {
+        const { id } = req.params;
+        const result = await this.service.deleteCustomer(id, req.user.userId);
+        res.status(200).json({
+          success: true,
+          data: result,
+          meta: { timestamp: (/* @__PURE__ */ new Date()).toISOString() }
+        });
+      } catch (err) {
+        if (err instanceof AdminCustomerError) {
+          res.status(err.statusCode).json({
+            success: false,
+            statusCode: err.statusCode,
+            message: err.message,
+            error: err.code
+          });
+          return;
+        }
+        next(err);
+      }
+    };
     this.listStaff = async (req, res, next) => {
       try {
         const staff = await this.service.listStaff();
@@ -10322,7 +10859,7 @@ var adminController = new AdminController();
 import { Router } from "express";
 
 // apps/api/src/beneficiaries/beneficiaries.service.ts
-import crypto15 from "node:crypto";
+import crypto16 from "node:crypto";
 var DuplicateBeneficiaryError = class extends Error {
   constructor(message = "An active beneficiary with this account identifier and currency already exists.") {
     super(message);
@@ -10402,7 +10939,7 @@ var BeneficiariesService = class {
         throw new DuplicateBeneficiaryError();
       }
     }
-    const id = crypto15.randomUUID();
+    const id = crypto16.randomUUID();
     const now = /* @__PURE__ */ new Date();
     const record = {
       id,
@@ -11106,7 +11643,7 @@ var notificationsController = new NotificationsController();
 import { Router as Router3 } from "express";
 
 // apps/api/src/support/support.service.ts
-import crypto16 from "node:crypto";
+import crypto17 from "node:crypto";
 var SupportTicketNotFoundError = class extends Error {
   constructor(message = "Support ticket not found or access denied.") {
     super(message);
@@ -11135,7 +11672,7 @@ var SupportTicketService = class {
   }
   generateTicketReference() {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10).replace(/-/g, "");
-    const rand = crypto16.randomBytes(3).toString("hex").toUpperCase();
+    const rand = crypto17.randomBytes(3).toString("hex").toUpperCase();
     return `TKT-${today}-${rand}`;
   }
   isValidTransition(from, to) {
@@ -11160,7 +11697,7 @@ var SupportTicketService = class {
    * Customer creates a new support ticket
    */
   async createTicket(customerId, customerEmail, input) {
-    const id = crypto16.randomUUID();
+    const id = crypto17.randomUUID();
     const reference = this.generateTicketReference();
     const now = /* @__PURE__ */ new Date();
     const record = {
@@ -11182,7 +11719,7 @@ var SupportTicketService = class {
       history: []
     };
     const initialHistory = {
-      id: crypto16.randomUUID(),
+      id: crypto17.randomUUID(),
       ticketId: id,
       actorId: customerId,
       actorEmail: customerEmail,
@@ -11381,7 +11918,7 @@ var SupportTicketService = class {
     if (ticket.status === "CLOSED") {
       throw new ClosedTicketModificationError("Cannot add messages to a closed support ticket.");
     }
-    const messageId = crypto16.randomUUID();
+    const messageId = crypto17.randomUUID();
     const now = /* @__PURE__ */ new Date();
     const messageRecord = {
       id: messageId,
@@ -11526,7 +12063,7 @@ var SupportTicketService = class {
     const isClosed = newStatus === "CLOSED";
     const closedAt = isClosed ? now.toISOString() : ticket.closedAt;
     const historyRecord = {
-      id: crypto16.randomUUID(),
+      id: crypto17.randomUUID(),
       ticketId,
       actorId,
       actorEmail,
@@ -11601,7 +12138,7 @@ var SupportTicketService = class {
     }
     const now = /* @__PURE__ */ new Date();
     const historyRecord = {
-      id: crypto16.randomUUID(),
+      id: crypto17.randomUUID(),
       ticketId,
       actorId,
       actorEmail,
@@ -12084,7 +12621,7 @@ var supportAdminController = new SupportAdminController();
 import { Router as Router5 } from "express";
 
 // apps/api/src/statements/statements.service.ts
-import crypto17 from "node:crypto";
+import crypto18 from "node:crypto";
 import Decimal10 from "decimal.js";
 
 // apps/api/src/statements/pdf-generator.service.ts
@@ -12228,7 +12765,7 @@ var StatementsService = class {
   // Lock for in-memory single-use concurrency
   generateReference() {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10).replace(/-/g, "");
-    const rand = crypto17.randomBytes(3).toString("hex").toUpperCase();
+    const rand = crypto18.randomBytes(3).toString("hex").toUpperCase();
     return `STM-${today}-${rand}`;
   }
   /**
@@ -12343,10 +12880,10 @@ var StatementsService = class {
       input.startDate,
       input.endDate
     );
-    const statementId = crypto17.randomUUID();
+    const statementId = crypto18.randomUUID();
     const reference = this.generateReference();
-    const downloadToken = crypto17.randomBytes(32).toString("hex");
-    const downloadTokenHash = crypto17.createHash("sha256").update(downloadToken).digest("hex");
+    const downloadToken = crypto18.randomBytes(32).toString("hex");
+    const downloadTokenHash = crypto18.createHash("sha256").update(downloadToken).digest("hex");
     const downloadExpiresAt = new Date(Date.now() + 15 * 60 * 1e3);
     const now = /* @__PURE__ */ new Date();
     let content = "";
@@ -12500,7 +13037,7 @@ var StatementsService = class {
    * Atomically consumes the token to prevent replay attacks.
    */
   async getStatementByToken(token) {
-    const tokenHash = crypto17.createHash("sha256").update(token).digest("hex");
+    const tokenHash = crypto18.createHash("sha256").update(token).digest("hex");
     if (databaseService.connectionState) {
       try {
         const updatedRows = await databaseService.prisma.$queryRaw`
@@ -12834,7 +13371,7 @@ var StatementsController = class {
 var statementsController = new StatementsController();
 
 // apps/api/src/cards/cards.service.ts
-import crypto18 from "node:crypto";
+import crypto19 from "node:crypto";
 import Decimal11 from "decimal.js";
 var CLEARING_ACCOUNTS2 = {
   USD: "asset-clearing-usd",
@@ -12853,10 +13390,10 @@ function generateCardDigits(cardType) {
   const prefix = cardType === "METAL" ? "453289" : "453241";
   let body = "";
   for (let i = 0; i < 10; i++) {
-    body += crypto18.randomInt(0, 10).toString();
+    body += crypto19.randomInt(0, 10).toString();
   }
   const raw = prefix + body;
-  const cvv = crypto18.randomInt(100, 999).toString();
+  const cvv = crypto19.randomInt(100, 999).toString();
   return {
     fullNumber: formatCardNumber(raw),
     last4: raw.slice(-4),
@@ -13086,7 +13623,7 @@ var CardsService = class {
     const owner = authStore.findUserById(actorId);
     const cardholderName = (owner?.email ? owner.email.split("@")[0] : "MEMBER").replace(/[._-]/g, " ").toUpperCase();
     const record = {
-      id: `card-${crypto18.randomBytes(6).toString("hex")}`,
+      id: `card-${crypto19.randomBytes(6).toString("hex")}`,
       customerId: actorId,
       accountId: account.id,
       accountNumber: account.accountNumber,
@@ -13240,10 +13777,10 @@ var CardsService = class {
     const decimals = CURRENCY_DECIMALS2[currency];
     const displayAmt = parsedAmount.toFixed(decimals);
     const ledgerAmt = parsedAmount.toFixed(currency === "XAF" ? 0 : 4);
-    const reference = `CRD-${crypto18.randomBytes(4).toString("hex").toUpperCase()}`;
+    const reference = `CRD-${crypto19.randomBytes(4).toString("hex").toUpperCase()}`;
     const recordDecline = (reason) => {
       const declinedTx = {
-        id: `ctx-${crypto18.randomUUID()}`,
+        id: `ctx-${crypto19.randomUUID()}`,
         cardId: card.id,
         cardLast4: card.last4,
         cardNickname: card.nickname,
@@ -13319,7 +13856,7 @@ var CardsService = class {
     });
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     await this.accountRepo.recordAuditEvent({
-      id: `aud-${crypto18.randomUUID()}`,
+      id: `aud-${crypto19.randomUUID()}`,
       accountId: account.id,
       actorId,
       action: "ACCOUNT_BALANCE_DEBITED",
@@ -13335,7 +13872,7 @@ var CardsService = class {
       timestamp: nowIso
     });
     const settledTx = {
-      id: `ctx-${crypto18.randomUUID()}`,
+      id: `ctx-${crypto19.randomUUID()}`,
       cardId: card.id,
       cardLast4: card.last4,
       cardNickname: card.nickname,
@@ -13579,7 +14116,7 @@ var CardsController = class {
 var cardsController = new CardsController();
 
 // apps/api/src/crypto/crypto.service.ts
-import crypto19 from "node:crypto";
+import crypto20 from "node:crypto";
 import Decimal12 from "decimal.js";
 
 // apps/api/src/transfers/fx-market.service.ts
@@ -13857,7 +14394,7 @@ function createHttpError2(message, status, error = "BadRequest") {
   return err;
 }
 function deriveVaultAddress(customerId, symbol) {
-  const digest = crypto19.createHash("sha256").update(`novara-vault-v1:${customerId}:${symbol}`).digest("hex");
+  const digest = crypto20.createHash("sha256").update(`novara-vault-v1:${customerId}:${symbol}`).digest("hex");
   if (symbol === "BTC") return `bc1q${digest.slice(0, 34)}`;
   if (symbol === "ETH" || symbol === "USDC" || symbol === "USDT") return `0x${digest.slice(0, 40)}`;
   if (symbol === "SOL") {
@@ -13893,7 +14430,7 @@ function buildSeededChartSeries(def, livePriceUsd, range) {
   const volatility = isStable ? 12e-4 : range === "24H" ? 0.018 : range === "7D" ? 0.048 : 0.095;
   const driftPct = def.fallbackChange24hPct / 100;
   const startFactor = isStable ? 1 : 1 - driftPct * (range === "24H" ? 1 : range === "7D" ? 2.1 : 3.2);
-  const seed = crypto19.createHash("sha256").update(`${def.symbol}:${range}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`).digest();
+  const seed = crypto20.createHash("sha256").update(`${def.symbol}:${range}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`).digest();
   const rawPoints = [];
   for (let i = 0; i < pointsCount; i++) {
     const progress = i / Math.max(1, pointsCount - 1);
@@ -14316,7 +14853,7 @@ var CryptoService = class {
       fiatTotal = fiatSubtotal.minus(feeAmountFiat);
       totalUsdValue = fiatTotal.div(fxRate);
     }
-    const reference = `CRY-${crypto19.randomBytes(4).toString("hex").toUpperCase()}`;
+    const reference = `CRY-${crypto20.randomBytes(4).toString("hex").toUpperCase()}`;
     const ledgerAmt = fiatTotal.toFixed(ledgerDecimals);
     const displayFiatTotal = fiatTotal.toFixed(fiatDecimals);
     const displayQty = assetQty.toFixed(def.quantityDecimals);
@@ -14361,7 +14898,7 @@ var CryptoService = class {
     });
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const trade = {
-      id: `ctrd-${crypto19.randomUUID()}`,
+      id: `ctrd-${crypto20.randomUUID()}`,
       reference,
       customerId: actorId,
       accountId: account.id,
@@ -14382,7 +14919,7 @@ var CryptoService = class {
       createdAt: nowIso
     };
     await this.accountRepo.recordAuditEvent({
-      id: `aud-${crypto19.randomUUID()}`,
+      id: `aud-${crypto20.randomUUID()}`,
       accountId: account.id,
       actorId,
       action: side === "BUY" ? "CRYPTO_BUY_EXECUTED" : "CRYPTO_SELL_EXECUTED",
@@ -14835,7 +15372,7 @@ var socialProofController = {
 import { z as z3 } from "zod";
 
 // apps/api/src/email/email.service.ts
-import crypto20 from "node:crypto";
+import crypto21 from "node:crypto";
 import { Resend } from "resend";
 
 // emails/brand.config.ts
@@ -15378,7 +15915,7 @@ var EmailService = class {
     const redirected = Boolean(cfg.testRecipient);
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const entry = {
-      id: crypto20.randomUUID(),
+      id: crypto21.randomUUID(),
       idempotencyKey,
       entityId: params.entityId,
       eventType: params.eventType,
@@ -15532,9 +16069,9 @@ var EmailService = class {
    */
   async handleContactInquiry(input) {
     const cfg = this.getConfig();
-    const referenceId = `INQ-${crypto20.randomBytes(4).toString("hex").toUpperCase()}`;
+    const referenceId = `INQ-${crypto21.randomBytes(4).toString("hex").toUpperCase()}`;
     const record = {
-      id: crypto20.randomUUID(),
+      id: crypto21.randomUUID(),
       referenceId,
       name: input.name,
       email: input.email,
@@ -16046,6 +16583,20 @@ function createApiApp(options = {}) {
     authenticate,
     requireRoles("SUPER_ADMIN", "COMPLIANCE_OFFICER", "SUPPORT", "READ_ONLY_AUDITOR"),
     adminController.getCustomerById
+  );
+  adminRouter.patch(
+    "/customers/:id",
+    authenticate,
+    readOnlyAuditorGuard,
+    requireRoles("SUPER_ADMIN", "COMPLIANCE_OFFICER"),
+    adminController.updateCustomer
+  );
+  adminRouter.delete(
+    "/customers/:id",
+    authenticate,
+    readOnlyAuditorGuard,
+    requireRoles("SUPER_ADMIN"),
+    adminController.deleteCustomer
   );
   adminRouter.get(
     "/staff",

@@ -7,8 +7,12 @@
  * forensic audit log querying with strict role separation.
  */
 
+import crypto from 'node:crypto';
 import { authStore } from '../auth/auth-store.service.ts';
-import { customerAccountRepository } from '../accounts/customer-account.repository.ts';
+import {
+  customerAccountRepository,
+  inMemoryCustomerAccountRepository,
+} from '../accounts/customer-account.repository.ts';
 import { transferRepository } from '../transfers/transfer.repository.ts';
 import { ledgerService } from '../ledger/ledger.service.ts';
 import { ledgerProvisioningService } from '../accounts/ledger-provisioning.service.ts';
@@ -17,6 +21,36 @@ import { onboardingService } from '../onboarding/onboarding.service.ts';
 import { databaseService } from '@novara/database';
 import { UserRole } from '@novara/shared';
 import Decimal from 'decimal.js';
+
+export class AdminCustomerError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+
+  constructor(statusCode: number, message: string, code = 'ADMIN_CUSTOMER_ERROR') {
+    super(message);
+    this.name = 'AdminCustomerError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export interface UpdateAdminCustomerInput {
+  email?: string;
+  role?: 'INDIVIDUAL' | 'BUSINESS';
+  market?: 'US' | 'BR' | 'CM';
+  status?: 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'DEACTIVATED';
+  isEmailVerified?: boolean;
+}
+
+const ALLOWED_CUSTOMER_ROLES = new Set(['INDIVIDUAL', 'BUSINESS']);
+const ALLOWED_CUSTOMER_MARKETS = new Set(['US', 'BR', 'CM']);
+const ALLOWED_CUSTOMER_STATUSES = new Set([
+  'ACTIVE',
+  'PENDING_VERIFICATION',
+  'SUSPENDED',
+  'DEACTIVATED',
+]);
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface AdminExecutiveMetrics {
   overview: {
@@ -315,6 +349,422 @@ export class AdminService {
       accounts: enrichedAccounts,
       onboarding: app ? { ...app, history: appHistory } : null,
       recentTransfers: transfers.slice(0, 10),
+    };
+  }
+
+  /**
+   * Update a customer's profile fields (email, type, market, status, verification state).
+   * Strictly limited to INDIVIDUAL/BUSINESS customer records; blocks staff/self edits and role escalation.
+   */
+  public async updateCustomer(
+    customerId: string,
+    updates: UpdateAdminCustomerInput,
+    actorId: string,
+  ): Promise<AdminCustomerSummary> {
+    await authStore.getAllUsers();
+    const existing = authStore.findUserById(customerId);
+    if (!existing) {
+      throw new AdminCustomerError(404, `Customer '${customerId}' was not found.`, 'CUSTOMER_NOT_FOUND');
+    }
+
+    if (customerId === actorId) {
+      throw new AdminCustomerError(
+        403,
+        'You cannot modify your own account from the customer directory.',
+        'SELF_EDIT_FORBIDDEN',
+      );
+    }
+
+    if (!ALLOWED_CUSTOMER_ROLES.has(existing.role)) {
+      throw new AdminCustomerError(
+        403,
+        'Staff accounts cannot be edited through the customer directory.',
+        'STAFF_EDIT_FORBIDDEN',
+      );
+    }
+
+    const sanitized: Partial<{
+      email: string;
+      role: 'INDIVIDUAL' | 'BUSINESS';
+      market: string;
+      status: 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'DEACTIVATED';
+      isEmailVerified: boolean;
+    }> = {};
+    const changedFields: Record<string, { from: unknown; to: unknown }> = {};
+
+    if (updates.email !== undefined) {
+      if (typeof updates.email !== 'string') {
+        throw new AdminCustomerError(400, 'Email must be a valid string.', 'VALIDATION_ERROR');
+      }
+      const normalizedEmail = updates.email.trim().toLowerCase();
+      if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+        throw new AdminCustomerError(400, 'Please enter a valid email address.', 'VALIDATION_ERROR');
+      }
+      if (normalizedEmail !== existing.email.toLowerCase()) {
+        const conflict = await authStore.findUserByEmailAsync(normalizedEmail);
+        if (conflict && conflict.id !== customerId) {
+          throw new AdminCustomerError(
+            409,
+            `Another account is already registered with '${normalizedEmail}'.`,
+            'EMAIL_ALREADY_EXISTS',
+          );
+        }
+        changedFields.email = { from: existing.email, to: normalizedEmail };
+        sanitized.email = normalizedEmail;
+      }
+    }
+
+    if (updates.role !== undefined) {
+      if (typeof updates.role !== 'string' || !ALLOWED_CUSTOMER_ROLES.has(updates.role)) {
+        throw new AdminCustomerError(
+          400,
+          'Customer type must be INDIVIDUAL or BUSINESS.',
+          'VALIDATION_ERROR',
+        );
+      }
+      if (updates.role !== existing.role) {
+        changedFields.role = { from: existing.role, to: updates.role };
+        sanitized.role = updates.role as 'INDIVIDUAL' | 'BUSINESS';
+      }
+    }
+
+    if (updates.market !== undefined) {
+      const market = typeof updates.market === 'string' ? updates.market.trim().toUpperCase() : '';
+      if (!ALLOWED_CUSTOMER_MARKETS.has(market)) {
+        throw new AdminCustomerError(400, 'Market must be US, BR, or CM.', 'VALIDATION_ERROR');
+      }
+      if (market !== existing.market) {
+        changedFields.market = { from: existing.market, to: market };
+        sanitized.market = market;
+      }
+    }
+
+    if (updates.status !== undefined) {
+      const status = typeof updates.status === 'string' ? updates.status.trim().toUpperCase() : '';
+      if (!ALLOWED_CUSTOMER_STATUSES.has(status)) {
+        throw new AdminCustomerError(
+          400,
+          'Status must be ACTIVE, PENDING_VERIFICATION, SUSPENDED, or DEACTIVATED.',
+          'VALIDATION_ERROR',
+        );
+      }
+      if (status !== existing.status) {
+        changedFields.status = { from: existing.status, to: status };
+        sanitized.status = status as 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'DEACTIVATED';
+      }
+    }
+
+    if (updates.isEmailVerified !== undefined) {
+      if (typeof updates.isEmailVerified !== 'boolean') {
+        throw new AdminCustomerError(
+          400,
+          'Email verification flag must be a boolean.',
+          'VALIDATION_ERROR',
+        );
+      }
+      if (updates.isEmailVerified !== existing.isEmailVerified) {
+        changedFields.isEmailVerified = {
+          from: existing.isEmailVerified,
+          to: updates.isEmailVerified,
+        };
+        sanitized.isEmailVerified = updates.isEmailVerified;
+      }
+    }
+
+    if (Object.keys(sanitized).length === 0) {
+      throw new AdminCustomerError(400, 'No changes were provided.', 'NO_CHANGES');
+    }
+
+    let updated;
+    try {
+      updated = await authStore.updateUserAsync(customerId, sanitized as any);
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new AdminCustomerError(
+          409,
+          'That email address is already in use by another account.',
+          'EMAIL_ALREADY_EXISTS',
+        );
+      }
+      throw err;
+    }
+
+    if (sanitized.status === 'SUSPENDED' || sanitized.status === 'DEACTIVATED') {
+      authStore.revokeAllUserSessions(customerId, 'ADMIN_STATUS_CHANGE');
+    }
+
+    if (databaseService.connectionState) {
+      try {
+        const actorRecord = await databaseService.prisma.user.findUnique({
+          where: { id: actorId },
+          select: { id: true },
+        });
+        await databaseService.prisma.auditLog.create({
+          data: {
+            id: `aud-${crypto.randomUUID()}`,
+            actorId: actorRecord ? actorId : null,
+            targetId: customerId,
+            action: 'CUSTOMER_UPDATED',
+            resource: `Customer: ${customerId}`,
+            metadata: {
+              rawActorId: actorId,
+              changedFields,
+            } as any,
+          },
+        });
+      } catch {
+        // Non-fatal audit persistence failure
+      }
+    }
+
+    const userAccounts = await customerAccountRepository.findByCustomerId(customerId);
+    const app = onboardingStore.findActiveApplicationByUserId(customerId);
+    const accountsSummary = [];
+    for (const acc of userAccounts) {
+      const bal = await ledgerProvisioningService.getDerivedBalance(acc.ledgerAccountId);
+      accountsSummary.push({
+        id: acc.id,
+        accountNumber: acc.accountNumber,
+        currency: acc.currency,
+        status: acc.status,
+        balance: bal.netBalance,
+      });
+    }
+
+    return {
+      id: updated.id,
+      email: updated.email,
+      role: updated.role as 'INDIVIDUAL' | 'BUSINESS',
+      status: updated.status,
+      market: updated.market,
+      isEmailVerified: updated.isEmailVerified,
+      registeredAt: updated.createdAt ? new Date(updated.createdAt).toISOString() : new Date().toISOString(),
+      accountsCount: userAccounts.length,
+      kycStatus: (app?.status as any) || 'NOT_STARTED',
+      kycTier: app?.targetTier || undefined,
+      accounts: accountsSummary,
+    };
+  }
+
+  /**
+   * Permanently delete a customer account and dependent records when no immutable
+   * financial ledger history (posted journal entry lines, transactions, or transfers) exists.
+   * Strictly limited to SUPER_ADMIN at the route layer.
+   */
+  public async deleteCustomer(
+    customerId: string,
+    actorId: string,
+  ): Promise<{ deleted: true; id: string; email: string; accountsDeleted: number }> {
+    await authStore.getAllUsers();
+    const existing = authStore.findUserById(customerId);
+    if (!existing) {
+      throw new AdminCustomerError(404, `Customer '${customerId}' was not found.`, 'CUSTOMER_NOT_FOUND');
+    }
+
+    if (customerId === actorId) {
+      throw new AdminCustomerError(
+        403,
+        'You cannot delete your own administrator account.',
+        'SELF_DELETE_FORBIDDEN',
+      );
+    }
+
+    if (!ALLOWED_CUSTOMER_ROLES.has(existing.role)) {
+      throw new AdminCustomerError(
+        403,
+        'Staff accounts cannot be deleted through the customer directory.',
+        'STAFF_DELETE_FORBIDDEN',
+      );
+    }
+
+    let accountsDeleted = 0;
+
+    if (databaseService.connectionState) {
+      const dbUser = await databaseService.prisma.user.findUnique({
+        where: { id: customerId },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          market: true,
+          accounts: {
+            select: {
+              id: true,
+              ledgerAccount: { select: { id: true } },
+            },
+          },
+        },
+      });
+
+      if (dbUser) {
+        const accountIds = dbUser.accounts.map((a) => a.id);
+        const ledgerAccountIds = dbUser.accounts
+          .map((a) => a.ledgerAccount?.id)
+          .filter((id): id is string => Boolean(id));
+        accountsDeleted = accountIds.length;
+
+        const [journalLineCount, txCount, transferCount] = await Promise.all([
+          ledgerAccountIds.length > 0
+            ? databaseService.prisma.journalEntryLine.count({
+                where: { ledgerAccountId: { in: ledgerAccountIds } },
+              })
+            : Promise.resolve(0),
+          accountIds.length > 0
+            ? databaseService.prisma.transaction.count({
+                where: { accountId: { in: accountIds } },
+              })
+            : Promise.resolve(0),
+          accountIds.length > 0
+            ? databaseService.prisma.transfer.count({
+                where: {
+                  OR: [
+                    { sourceAccountId: { in: accountIds } },
+                    { destinationAccountId: { in: accountIds } },
+                  ],
+                },
+              })
+            : Promise.resolve(0),
+        ]);
+
+        if (journalLineCount > 0 || txCount > 0 || transferCount > 0) {
+          throw new AdminCustomerError(
+            409,
+            'This customer has posted transactions or ledger history and cannot be permanently deleted. Deactivate their account instead to preserve the financial audit trail.',
+            'FINANCIAL_HISTORY_EXISTS',
+          );
+        }
+
+        await databaseService.prisma.$transaction(async (tx) => {
+          const customerTickets = await tx.supportTicket.findMany({
+            where: { customerId },
+            select: { id: true },
+          });
+          const ticketIds = customerTickets.map((t) => t.id);
+
+          await tx.supportMessage.deleteMany({
+            where: {
+              OR: [
+                { senderId: customerId },
+                ...(ticketIds.length > 0 ? [{ ticketId: { in: ticketIds } }] : []),
+              ],
+            },
+          });
+          await tx.supportTicketHistory.deleteMany({
+            where: {
+              OR: [
+                { actorId: customerId },
+                ...(ticketIds.length > 0 ? [{ ticketId: { in: ticketIds } }] : []),
+              ],
+            },
+          });
+          await tx.supportTicket.deleteMany({ where: { customerId } });
+
+          await tx.statementRecord.deleteMany({
+            where: {
+              OR: [
+                { customerId },
+                ...(accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []),
+              ],
+            },
+          });
+
+          await tx.accountRestriction.deleteMany({
+            where: {
+              OR: [
+                { appliedByUserId: customerId },
+                ...(accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []),
+              ],
+            },
+          });
+
+          await tx.accountClosure.deleteMany({
+            where: {
+              OR: [
+                { closedByUserId: customerId },
+                ...(accountIds.length > 0 ? [{ accountId: { in: accountIds } }] : []),
+              ],
+            },
+          });
+
+          if (accountIds.length > 0) {
+            await tx.accountStatusHistory.deleteMany({ where: { accountId: { in: accountIds } } });
+            await tx.accountAuditEvent.deleteMany({ where: { accountId: { in: accountIds } } });
+          }
+
+          if (ledgerAccountIds.length > 0) {
+            await tx.ledgerAccount.updateMany({
+              where: { parentAccountId: { in: ledgerAccountIds } },
+              data: { parentAccountId: null },
+            });
+            await tx.ledgerAccount.deleteMany({
+              where: { id: { in: ledgerAccountIds } },
+            });
+          }
+
+          if (accountIds.length > 0) {
+            await tx.account.deleteMany({ where: { id: { in: accountIds } } });
+          }
+
+          await tx.beneficiary.deleteMany({ where: { userId: customerId } });
+          await tx.verificationRecord.deleteMany({ where: { userId: customerId } });
+          await tx.complianceCheck.deleteMany({ where: { userId: customerId } });
+          await tx.individualProfile.deleteMany({ where: { userId: customerId } });
+          await tx.businessProfile.deleteMany({ where: { userId: customerId } });
+          await tx.adminRoleAssignment.deleteMany({ where: { userId: customerId } });
+          await tx.notification.deleteMany({ where: { userId: customerId } });
+          await tx.notificationOutbox.deleteMany({ where: { userId: customerId } });
+
+          const actorRecord = await tx.user.findUnique({
+            where: { id: actorId },
+            select: { id: true },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              id: `aud-${crypto.randomUUID()}`,
+              actorId: actorRecord ? actorId : null,
+              targetId: null,
+              action: 'CUSTOMER_DELETED',
+              resource: `Customer: ${customerId}`,
+              metadata: {
+                rawActorId: actorId,
+                deletedEmail: dbUser.email,
+                deletedRole: dbUser.role,
+                deletedMarket: dbUser.market,
+                accountsDeleted: accountIds.length,
+              } as any,
+            },
+          });
+
+          await tx.user.delete({ where: { id: customerId } });
+        });
+      }
+    } else {
+      const transfers = await transferRepository.list({ customerId });
+      if (transfers.length > 0) {
+        throw new AdminCustomerError(
+          409,
+          'This customer has posted transactions or ledger history and cannot be permanently deleted. Deactivate their account instead to preserve the financial audit trail.',
+          'FINANCIAL_HISTORY_EXISTS',
+        );
+      }
+      if (customerAccountRepository.isEphemeral()) {
+        accountsDeleted = inMemoryCustomerAccountRepository.deleteByCustomerId(customerId);
+      }
+    }
+
+    if (customerAccountRepository.isEphemeral() && accountsDeleted === 0) {
+      inMemoryCustomerAccountRepository.deleteByCustomerId(customerId);
+    }
+
+    authStore.deleteUserFromCache(customerId);
+    onboardingStore.deleteApplicationsForUser(customerId);
+
+    return {
+      deleted: true,
+      id: customerId,
+      email: existing.email,
+      accountsDeleted,
     };
   }
 

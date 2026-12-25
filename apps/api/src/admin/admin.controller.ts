@@ -4,7 +4,7 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
-import { adminService, AdminService } from './admin.service.ts';
+import { adminService, AdminService, AdminCustomerError } from './admin.service.ts';
 import { accountsService } from '../accounts/accounts.service.ts';
 import { ReviewApplicationInputSchema } from '@novara/validation';
 
@@ -56,6 +56,65 @@ export class AdminController {
         meta: { timestamp: new Date().toISOString() },
       });
     } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateCustomer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = req.params;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const updated = await this.service.updateCustomer(
+        id!,
+        {
+          email: body.email,
+          role: body.role,
+          market: body.market,
+          status: body.status,
+          isEmailVerified: body.isEmailVerified,
+        },
+        req.user!.userId,
+      );
+
+      res.status(200).json({
+        success: true,
+        data: updated,
+        meta: { timestamp: new Date().toISOString() },
+      });
+    } catch (err) {
+      if (err instanceof AdminCustomerError) {
+        res.status(err.statusCode).json({
+          success: false,
+          statusCode: err.statusCode,
+          message: err.message,
+          error: err.code,
+        });
+        return;
+      }
+      next(err);
+    }
+  };
+
+  public deleteCustomer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = req.params;
+      const result = await this.service.deleteCustomer(id!, req.user!.userId);
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        meta: { timestamp: new Date().toISOString() },
+      });
+    } catch (err) {
+      if (err instanceof AdminCustomerError) {
+        res.status(err.statusCode).json({
+          success: false,
+          statusCode: err.statusCode,
+          message: err.message,
+          error: err.code,
+        });
+        return;
+      }
       next(err);
     }
   };

@@ -273,6 +273,29 @@ export class InMemoryCustomerAccountRepository implements CustomerAccountReposit
       .map((e) => ({ ...e }));
   }
 
+  public deleteByCustomerId(customerId: string): number {
+    const accountIds = new Set<string>();
+    for (const [id, acc] of this.accounts.entries()) {
+      if (acc.customerId === customerId) {
+        accountIds.add(id);
+        this.accounts.delete(id);
+      }
+    }
+    if (accountIds.size === 0) return 0;
+
+    for (let i = this.statusHistory.length - 1; i >= 0; i--) {
+      if (accountIds.has(this.statusHistory[i].accountId)) {
+        this.statusHistory.splice(i, 1);
+      }
+    }
+    for (let i = this.auditEvents.length - 1; i >= 0; i--) {
+      if (accountIds.has(this.auditEvents[i].accountId)) {
+        this.auditEvents.splice(i, 1);
+      }
+    }
+    return accountIds.size;
+  }
+
   public clearForTesting(): void {
     this.accounts.clear();
     this.statusHistory.length = 0;

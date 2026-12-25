@@ -565,6 +565,35 @@ export class OnboardingStoreService {
     return all.sort((a, b) => b.assessedAt.getTime() - a.assessedAt.getTime())[0];
   }
 
+  public deleteApplicationsForUser(userId: string): void {
+    const appIds = new Set<string>();
+    for (const [id, app] of this.applications.entries()) {
+      if (app.userId === userId) {
+        appIds.add(id);
+        this.applications.delete(id);
+      }
+    }
+    if (appIds.size === 0) return;
+
+    for (const [id, step] of this.steps.entries()) {
+      if (appIds.has(step.applicationId)) this.steps.delete(id);
+    }
+    for (let i = this.statusHistories.length - 1; i >= 0; i--) {
+      if (appIds.has(this.statusHistories[i].applicationId)) {
+        this.statusHistories.splice(i, 1);
+      }
+    }
+    for (const [id, req] of this.requirements.entries()) {
+      if (appIds.has(req.applicationId)) this.requirements.delete(id);
+    }
+    for (const [id, elg] of this.eligibilityAssessments.entries()) {
+      if (appIds.has(elg.applicationId)) this.eligibilityAssessments.delete(id);
+    }
+    for (const [id, doc] of this.simulatedDocuments.entries()) {
+      if (appIds.has(doc.applicationId)) this.simulatedDocuments.delete(id);
+    }
+  }
+
   public clearForTesting(): void {
     this.applications.clear();
     this.steps.clear();
